@@ -31,8 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "core/src"))
 
-from trapai_core import processes  # noqa: E402
 from trapai_core.models import DecoyType  # noqa: E402
+from trapai_core.processes import linux as processes  # noqa: E402
 from trapai_core.sensors.linux_lease import LeaseSensor  # noqa: E402
 from trapai_core.sensors.polling import PollingSensor  # noqa: E402
 

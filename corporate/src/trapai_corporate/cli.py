@@ -43,8 +43,9 @@ def _stop_flag() -> list[bool]:
     def stop(*_: object) -> None:
         flag[0] = True
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
+    for name in ("SIGTERM", "SIGINT", "SIGBREAK"):  # SIGBREAK: Windows only
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
     return flag
 
 

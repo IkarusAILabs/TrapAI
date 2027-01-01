@@ -5,23 +5,25 @@ import sys
 import time
 
 import pytest
-from trapai_core.models import AttributionStatus, DecoyType, Interaction
-from trapai_core.sensors import WatchError
+from conftest import READER, read_with_program
+from trapai_core.models import AttributionStatus, Confidence, DecoyType, Interaction
+from trapai_core.sensors import WatchError, best_sensor
 from trapai_core.sensors.polling import PollingSensor, access_times_work
 
 KIND = DecoyType.DOCUMENT
 
 
+LINUX = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux behaviour")
+
+
 @pytest.fixture
-def lease(need_lease):
-    from trapai_core.sensors.linux_lease import LeaseSensor
-
-    sensor = LeaseSensor()
-    yield sensor
-    sensor.close()
+def sensor(need_naming, tmp_path):
+    item = best_sensor(tmp_path)
+    yield item
+    item.close()
 
 
-def collect(sensor, seconds=0.5):
+def collect(sensor, seconds=1.0):
     found, end = [], time.monotonic() + seconds
     while (left := end - time.monotonic()) > 0:
         found += sensor.poll(left)
@@ -35,92 +37,190 @@ def decoy(tmp_path):
     return path
 
 
-def test_names_every_short_lived_reader(lease, decoy):
+def test_names_every_short_lived_reader(sensor, decoy):
     """The second open matters: re-arming must keep the signal aimed at the sensor."""
-    lease.watch("d", KIND, decoy)
+    sensor.watch("d", KIND, decoy)
     for _ in range(20):
-        child = subprocess.Popen(["cat", decoy], stdout=subprocess.PIPE)
-        assert child.communicate()[0] == b"hello\n"  # the reader is not disturbed
-        found = lease.poll(3)
+        child = subprocess.Popen(read_with_program(decoy), stdout=subprocess.PIPE)
+        assert child.communicate()[0].strip() == b"hello"  # the reader is not disturbed
+        found = sensor.poll(3)
         assert [o.interaction for o in found] == [Interaction.OPENED]
         who = found[0].attribution
-        assert who.status is AttributionStatus.ATTRIBUTED and who.method == "file-lease"
-        assert who.process.pid == child.pid and who.process.name == "cat"
+        assert who.status is AttributionStatus.ATTRIBUTED and who.confidence is Confidence.HIGH
+        assert who.process.pid == child.pid and who.process.name == READER
         assert os.getpid() in [p.pid for p in who.ancestors]
+        time.sleep(0.05)  # the lock is taken again once the reader has closed the file
 
 
-def test_tells_decoys_apart(lease, tmp_path):
+def test_tells_decoys_apart(sensor, tmp_path):
     paths = [tmp_path / f"{i}" for i in range(4)]
     for path in paths:
         path.write_text("x")
-        lease.watch(path.name, KIND, path)
-    children = {p.name: subprocess.Popen(["cat", p], stdout=subprocess.DEVNULL) for p in paths}
+        sensor.watch(path.name, KIND, path)
+    children = {p.name: subprocess.Popen(read_with_program(p), stdout=subprocess.DEVNULL)
+                for p in paths}
     for child in children.values():
         child.wait()
-    found = collect(lease)
+    found = collect(sensor)
     assert {o.decoy_id: o.attribution.process.pid for o in found} == {
         name: child.pid for name, child in children.items()}
 
 
-def test_an_open_while_another_reader_holds_the_file_is_still_detected(lease, decoy):
-    lease.watch("d", KIND, decoy)
+@LINUX  # Windows cannot see these: a documented limit
+def test_an_open_while_another_reader_holds_the_file_is_still_detected(sensor, decoy):
+    sensor.watch("d", KIND, decoy)
     holder = subprocess.Popen([sys.executable, "-c", "import sys; f=open(sys.argv[1]); input()",
                                decoy], stdin=subprocess.PIPE)
-    assert lease.poll(3)[0].attribution.process.pid == holder.pid
+    assert sensor.poll(3)[0].attribution.process.pid == holder.pid
     subprocess.run(["cat", decoy], stdout=subprocess.DEVNULL, check=True)
-    assert lease.poll(3)[0].interaction is Interaction.OPENED
+    assert sensor.poll(3)[0].interaction is Interaction.OPENED
     holder.communicate(b"\n")
     time.sleep(0.2)
-    child = subprocess.Popen(["cat", decoy], stdout=subprocess.DEVNULL)  # lease is back
+    child = subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL)  # lease is back
     child.wait()
-    assert lease.poll(3)[0].attribution.process.pid == child.pid
+    assert sensor.poll(3)[0].attribution.process.pid == child.pid
 
 
-def test_reports_change_and_deletion(lease, decoy):
-    lease.watch("d", KIND, decoy)
-    subprocess.run(["sh", "-c", 'echo more >> "$0"', decoy], check=True)
-    assert {o.interaction for o in collect(lease)} == {Interaction.OPENED, Interaction.MODIFIED}
-    subprocess.run(["rm", decoy], check=True)
-    assert [o.interaction for o in collect(lease)] == [Interaction.DELETED]
+def test_reports_change_and_deletion(sensor, decoy):
+    sensor.watch("d", KIND, decoy)
+    code = "import sys; open(sys.argv[1], 'a').write('more')"
+    subprocess.run([sys.executable, "-c", code, decoy], check=True)
+    assert {o.interaction for o in collect(sensor)} == {Interaction.OPENED, Interaction.MODIFIED}
+    subprocess.run([sys.executable, "-c", "import os,sys; os.unlink(sys.argv[1])", decoy],
+                   check=True)
+    assert collect(sensor)[-1].interaction is Interaction.DELETED  # Windows also sees an open
 
 
-def test_non_blocking_open_is_reported_as_an_attempt(lease, decoy):
-    lease.watch("d", KIND, decoy)
+def test_the_sensor_recovers_after_a_long_reader(sensor, decoy):
+    sensor.watch("d", KIND, decoy)
+    holder = subprocess.Popen([sys.executable, "-c", "import sys; f=open(sys.argv[1]); input()",
+                               decoy], stdin=subprocess.PIPE)
+    assert sensor.poll(3)[0].attribution.process.pid == holder.pid
+    holder.communicate(b"\n")
+    time.sleep(0.2)
+    child = subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL)
+    child.wait()
+    assert sensor.poll(3)[0].attribution.process.pid == child.pid
+
+
+def test_looking_without_opening_is_not_reported(sensor, decoy):
+    sensor.watch("d", KIND, decoy)
+    code = "import os,sys; os.stat(sys.argv[1]); os.listdir(os.path.dirname(sys.argv[1]))"
+    subprocess.run([sys.executable, "-c", code, decoy], check=True)
+    assert collect(sensor) == []
+
+
+@LINUX
+def test_non_blocking_open_is_reported_as_an_attempt(sensor, decoy):
+    sensor.watch("d", KIND, decoy)
     code = "import os,sys\ntry: os.open(sys.argv[1], os.O_RDONLY|os.O_NONBLOCK)\n" \
            "except BlockingIOError: sys.exit(7)"
     assert subprocess.run([sys.executable, "-c", code, decoy]).returncode == 7
-    found = collect(lease, 2)
+    found = collect(sensor, 2)
     assert [o.interaction for o in found] == [Interaction.OPEN_ATTEMPTED]
 
 
-def test_command_lines_are_not_collected(lease, decoy):
-    lease.watch("d", KIND, decoy)
+def test_command_lines_are_not_collected(sensor, decoy):
+    sensor.watch("d", KIND, decoy)
     subprocess.run([sys.executable, "-c", "open(__import__('sys').argv[1])", decoy,
                     "--api-key=TOPSECRET"], check=True)
-    assert "TOPSECRET" not in repr(lease.poll(3))
+    assert "TOPSECRET" not in repr(sensor.poll(3))
 
 
-def test_a_hung_or_dead_monitor_does_not_block_readers(need_lease, decoy):
-    code = ("import sys,time; from pathlib import Path\n"
-            "from trapai_core.sensors.linux_lease import LeaseSensor\n"
-            "from trapai_core.models import DecoyType\n"
-            "s=LeaseSensor(); s.watch('d',DecoyType.DOCUMENT,Path(sys.argv[1]))\n"
-            "print('ready',flush=True); time.sleep(60)")
-    monitor = subprocess.Popen([sys.executable, "-c", code, decoy], stdout=subprocess.PIPE,
+MONITOR = """
+import sys, time
+from pathlib import Path
+from trapai_core.models import DecoyType
+from trapai_core.sensors import best_sensor
+sensor = best_sensor(Path(sys.argv[1]).parent)
+sensor.watch("d", DecoyType.DOCUMENT, Path(sys.argv[1]))
+print("ready", flush=True)
+time.sleep(60)
+"""
+
+
+# A program with its own lease that pauses readers of its own file for 5 ms.
+OTHER_LEASE = """
+import fcntl, os, signal, sys, time
+signal.signal(signal.SIGIO, signal.SIG_IGN)
+open(sys.argv[1], "w").write("x")
+fd = os.open(sys.argv[1], os.O_RDONLY)
+print("ready", flush=True)
+while True:
+    try:
+        if fcntl.fcntl(fd, fcntl.F_GETLEASE) != fcntl.F_WRLCK:
+            time.sleep(0.005)
+            try:
+                fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_UNLCK)
+            except OSError:
+                pass
+            fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+    except OSError:
+        pass
+    time.sleep(0.001)
+"""
+
+
+@pytest.fixture
+def other_monitor(need_naming, decoy):
+    monitor = subprocess.Popen([sys.executable, "-c", MONITOR, decoy], stdout=subprocess.PIPE,
                                env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path)})
-    monitor.stdout.readline()
-    monitor.send_signal(signal.SIGSTOP)
-    reader = subprocess.Popen(["cat", decoy], stdout=subprocess.PIPE)
-    time.sleep(0.2)
-    assert reader.poll() is None  # paused by the lease
+    assert monitor.stdout.readline().strip() == b"ready"
+    yield monitor
     monitor.kill()
-    assert reader.communicate(timeout=5)[0] == b"hello\n"
     monitor.wait()
 
 
-def test_missing_file_is_an_error_not_silence(lease, tmp_path):
+def test_a_dead_monitor_does_not_block_readers(other_monitor, decoy):
+    other_monitor.kill()
+    other_monitor.wait()
+    assert subprocess.run(read_with_program(decoy), capture_output=True,
+                          timeout=10).stdout.strip() == b"hello"
+
+
+@LINUX
+def test_a_second_monitor_never_causes_a_wrong_name(tmp_path, need_naming):
+    """Two monitors pause programs at the same time. Each must name only its own."""
+    from trapai_core.sensors.linux_lease import LeaseSensor
+
+    pairs = [(LeaseSensor(), tmp_path / name, set()) for name in "ab"]
+    relay = subprocess.Popen([sys.executable, "-c", OTHER_LEASE, tmp_path / "other"],
+                             stdout=subprocess.PIPE)
+    assert relay.stdout.readline().strip() == b"ready"
+    try:
+        for watcher, path, _ in pairs:
+            path.write_text("x")
+            watcher.watch("d", KIND, path)
+        for _ in range(15):
+            children = [subprocess.Popen(["cat", path], stdout=subprocess.DEVNULL)
+                        for path in (*(p for _, p, _ in pairs), tmp_path / "other")]
+            for (_, _, own), child in zip(pairs, children, strict=False):
+                own.add(child.pid)
+            for child in children:
+                child.wait()
+        for watcher, _, own in pairs:
+            named = {o.attribution.process.pid for o in collect(watcher) if o.attribution.process}
+            assert named and named <= own
+    finally:
+        relay.kill()
+        relay.wait()
+        for watcher, _, _ in pairs:
+            watcher.close()
+
+
+@LINUX
+def test_killing_a_hung_monitor_frees_a_paused_reader(other_monitor, decoy):
+    other_monitor.send_signal(signal.SIGSTOP)
+    reader = subprocess.Popen(["cat", decoy], stdout=subprocess.PIPE)
+    time.sleep(0.2)
+    assert reader.poll() is None  # paused
+    other_monitor.kill()
+    assert reader.communicate(timeout=5)[0] == b"hello\n"
+
+
+def test_missing_file_is_an_error_not_silence(sensor, tmp_path):
     with pytest.raises(WatchError):
-        lease.watch("d", KIND, tmp_path / "nope")
+        sensor.watch("d", KIND, tmp_path / "nope")
     with pytest.raises(WatchError):
         PollingSensor(tmp_path).watch("d", KIND, tmp_path / "nope")
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,24 +19,39 @@ from trapai_core.models import (
     ProcessRef,
 )
 from trapai_core.pipeline import EventFactory
+from trapai_core.sensors import best_sensor
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def lease_supported(path: Path) -> bool:
-    if not sys.platform.startswith("linux"):
-        return False
-    from trapai_core.sensors.linux_lease import LeaseSensor
+WINDOWS = sys.platform == "win32"
+READER = "cmd" if WINDOWS else "cat"  # a small program that opens a file and exits
 
-    return LeaseSensor.supported(path)
+
+def read_with_program(path) -> list[str]:
+    return ["cmd", "/c", "type", str(path)] if WINDOWS else ["cat", str(path)]
+
+
+def start_program(command, **kw) -> subprocess.Popen:
+    """Start a program that :func:`stop_program` can ask to stop."""
+    flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {}
+    return subprocess.Popen(command, **flags, **kw)
+
+
+def stop_program(program) -> None:
+    program.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGTERM)
 
 
 @pytest.fixture
-def need_lease(tmp_path):
-    if not lease_supported(tmp_path):
-        if os.environ.get("TRAPAI_REQUIRE_LEASE"):
-            pytest.fail("file leases are required in this environment")
-        pytest.skip("file leases are not supported here")
+def need_naming(tmp_path):
+    """For tests that need a sensor able to name the program behind an open."""
+    sensor = best_sensor(tmp_path)
+    able = sensor.capabilities.attributes_process
+    sensor.close()
+    if not able:
+        if os.environ.get("TRAPAI_REQUIRE_NAMING"):
+            pytest.fail("naming programs is required in this environment")
+        pytest.skip("this system cannot name programs")
 
 
 @pytest.fixture

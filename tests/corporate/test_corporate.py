@@ -7,7 +7,7 @@ import threading
 import urllib.request
 
 import pytest
-from conftest import ROOT, event, process
+from conftest import ROOT, event, process, read_with_program
 from trapai_core.decoys import DecoyError
 from trapai_core.models import DecoyType, Edition, Interaction
 from trapai_corporate.auth import signed_headers
@@ -93,7 +93,7 @@ def make_node(site, url, tmp_path, tenant="acme"):
 # the milestone ----------------------------------------------------------------
 
 
-def test_milestone_with_safeai_manifest(served, tmp_path, need_lease):
+def test_milestone_with_safeai_manifest(served, tmp_path, need_naming):
     site, url = served
     for policy in load_manifest(json.loads(MANIFEST.read_text())).policies:
         assert site.user("POST", "/v1/policies", policy_to_dict(policy))[0] == 201
@@ -123,14 +123,15 @@ def test_milestone_with_safeai_manifest(served, tmp_path, need_lease):
     node.close()
 
 
-def test_events_survive_an_outage(served, tmp_path, need_lease):
+def test_events_survive_an_outage(served, tmp_path, need_naming):
     site, url = served
     site.assign("a.md")
     node = make_node(site, url, tmp_path)
     node.sync()
     good, node.client = node.client, type(node.client)(
         NodeConfig("http://127.0.0.1:9", "node-x", "s", str(tmp_path)))
-    subprocess.run(["cat", tmp_path / "root-acme" / "a.md"], stdout=subprocess.DEVNULL, check=True)
+    subprocess.run(read_with_program(tmp_path / "root-acme" / "a.md"),
+                   stdout=subprocess.DEVNULL, check=True)
     node.step(3)
     assert node.backlog == 1 and not node.sync()
     node.client = good

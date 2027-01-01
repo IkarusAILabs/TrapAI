@@ -1,10 +1,12 @@
 import io
 import json
+import os
 import re
 import urllib.error
 import urllib.request
 
 import pytest
+from trapai_core import processes
 from trapai_core.decoys import DecoyError, DecoyManager, DecoyState, generate
 from trapai_core.decoys.api import ApiDecoy
 from trapai_core.decoys.content import FILE_TYPES
@@ -100,6 +102,8 @@ def test_api_recognises_only_its_own_credential(api, manager, tmp_path):
     assert status == 200 and body["data"][0]["email"].endswith(".example")
     assert [o.interaction for o in seen] == [Interaction.API_CALLED, Interaction.CREDENTIAL_USED]
     assert token not in repr(seen)
+    if processes.SUPPORTED:  # the caller is this test program
+        assert {o.attribution.process.pid for o in seen} == {os.getpid()}
 
 
 def test_api_never_records_a_credential_or_value_that_could_be_real(api):

@@ -37,7 +37,7 @@ jobs:
         python: ["3.11", "3.14"]
     env:
       # On Linux the attribution tests must run. A skip would hide a regression.
-      TRAPAI_REQUIRE_LEASE: "1"
+      TRAPAI_REQUIRE_NAMING: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -54,13 +54,34 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
+    env:
+      TRAPAI_REQUIRE_NAMING: ${{ matrix.os == 'windows-latest' && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - run: pip install "pytest>=8,<10"
-      - run: pytest tests/core tests/personal -ra --durations=5
+      - run: pytest -ra --durations=5
+      # GitHub's Windows user is an administrator. TrapAI must not need that.
+      - name: Sensor tests as a basic user
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $out = "C:\Users\Public\trapai"; mkdir $out | Out-Null
+          $python = (Get-Command python).Source
+          Set-Content $out\run.cmd @"
+          cd /d $pwd
+          "$python" -c "import ctypes; print('administrator:', bool(ctypes.windll.shell32.IsUserAnAdmin()))" > $out\log.txt
+          set TRAPAI_REQUIRE_NAMING=1
+          "$python" -m pytest -p no:cacheprovider --basetemp $out\tmp tests/core/test_sensors.py tests/core/test_processes.py >> $out\log.txt 2>&1
+          echo finished %errorlevel% >> $out\log.txt
+          "@
+          runas /trustlevel:0x20000 "cmd /c $out\run.cmd"
+          foreach ($i in 1..90) { Start-Sleep 1; if (Select-String -Quiet "^finished" $out\log.txt) { break } }
+          Get-Content $out\log.txt
+          if (-not (Select-String -Quiet "^finished 0" $out\log.txt)) { exit 1 }
+          if (-not (Select-String -Quiet "administrator: False" $out\log.txt)) { exit 1 }
       # Keeps a public record of what TrapAI can and cannot do on each system.
       - name: Show what this system supports
         shell: bash

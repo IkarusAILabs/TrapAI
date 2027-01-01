@@ -44,4 +44,9 @@ def best_sensor(probe_dir: Path) -> FileSensor:
 
         if LeaseSensor.supported(probe_dir):
             return LeaseSensor()
+    elif sys.platform == "win32":
+        from .windows_oplock import OplockSensor
+
+        if OplockSensor.supported(probe_dir):
+            return OplockSensor()
     return PollingSensor(probe_dir)

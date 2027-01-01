@@ -130,8 +130,9 @@ def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
 
     try:
         monitor = Monitor(workspace, show)
-        signal.signal(signal.SIGTERM, on_signal)
-        signal.signal(signal.SIGINT, on_signal)
+        for name in ("SIGTERM", "SIGINT", "SIGBREAK"):  # SIGBREAK: Windows only
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), on_signal)
         monitor.start()
         reported = 0
         active = workspace.decoys.active()
