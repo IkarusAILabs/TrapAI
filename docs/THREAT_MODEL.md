@@ -16,6 +16,8 @@
 
 **Windows links.** TrapAI checks for a link before creating a decoy. Someone who can already write to that folder could swap one in at that instant. Only invented content could be misplaced.
 
-**Side effect.** A program that opens a decoy waits a few milliseconds. A program that opens it in non-blocking mode can get a "try again" error. A hung monitor can delay a reader up to 45 seconds. Do not place decoys where production software reads every file under time pressure.
+**Blind spot on Windows.** While one program keeps a decoy open, others that open it are not noticed. A hostile agent could use this to hide later opens, but its own first open is recorded.
+
+**Side effect.** A program that opens a decoy waits about 10 to 50 milliseconds. A program that opens it in non-blocking mode can get a "try again" error. If TrapAI hangs, a reader can wait up to 45 seconds on Linux, and about 10 seconds on Windows, where a watchdog then closes TrapAI. A program running as the same user could stop both the watchdog and TrapAI. Do not place decoys where production software reads every file under time pressure.
 
 **Out of scope:** kernel or root attackers, and watching anything other than decoys.

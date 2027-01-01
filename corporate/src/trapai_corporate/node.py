@@ -28,6 +28,7 @@ from trapai_core.pipeline import EventFactory
 from trapai_core.sensors import FileSensor, WatchError, best_sensor
 
 from .auth import signed_headers
+from .helper import start_helper
 
 _LOG = logging.getLogger("trapai.node")
 
@@ -98,7 +99,7 @@ class SensorNode:
         self.decoys = DecoyManager(self.directory, self.store, actor="control-plane")
         self.factory = EventFactory(Edition.CORPORATE, config.node_id)
         self.client = ControlClient(config)
-        self.sensor = sensor or best_sensor(self.directory)
+        self.sensor = sensor or best_sensor(self.directory, start_helper)
         self._spool = security.private_dir(self.directory / "spool")
         self._rejected = security.private_dir(self.directory / "rejected")
         self._watched: set[str] = set()

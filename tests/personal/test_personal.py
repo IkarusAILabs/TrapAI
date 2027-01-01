@@ -1,14 +1,25 @@
 import json
 import os
 import re
-import signal
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 import pytest
-from conftest import event, observation, process
+from conftest import (
+    READER,
+    WINDOWS,
+    event,
+    freeze,
+    observation,
+    process,
+    read_with_program,
+    start_program,
+    stop_program,
+)
+from trapai_core import processes
 from trapai_core.correlation import Correlator, Level
 from trapai_core.models import DecoyType, Interaction
 from trapai_core.policy import PolicyEngine
@@ -37,19 +48,19 @@ def workspace(home):
     item.close()
 
 
-def test_milestone_decoy_to_alert(home, workspace, tmp_path, need_lease):
+def test_milestone_decoy_to_alert(home, workspace, tmp_path, need_naming):
     decoy = workspace.decoys.deploy_file(DecoyType.DOCUMENT, tmp_path / "plans.md")
     seen = []
     monitor = Monitor(workspace, lambda *x: seen.append(x))
     monitor.start()
-    child = subprocess.Popen(["cat", decoy.location], stdout=subprocess.DEVNULL)
+    child = subprocess.Popen(read_with_program(decoy.location), stdout=subprocess.DEVNULL)
     child.wait()
     monitor.step(3)
     monitor.stop()
     (item, assessment, alerted), = seen
     assert alerted and item.attribution.process.pid == child.pid
     text = render.alert(item, assessment, decoy)
-    for part in ("opened a decoy document", "cat", "plans.md", "High.", "does not prove",
+    for part in ("opened a decoy document", READER, "plans.md", "High.", "does not prove",
                  "What to do"):
         assert part in text
     assert workspace.store.verify().ok
@@ -98,13 +109,13 @@ def test_changes_while_stopped_and_unclean_stops_are_reported(workspace, tmp_pat
     assert "while TrapAI was not running" in seen[0][0].attribution.reason
 
 
-def test_decoys_added_while_running_are_watched(workspace, tmp_path, need_lease):
+def test_decoys_added_while_running_are_watched(workspace, tmp_path, need_naming):
     seen = []
     monitor = Monitor(workspace, lambda *x: seen.append(x))
     monitor.start()
     decoy = workspace.decoys.deploy_file(DecoyType.CANARY_FILE, tmp_path / "late.txt")
     monitor.step(0)
-    subprocess.run(["cat", decoy.location], stdout=subprocess.DEVNULL, check=True)
+    subprocess.run(read_with_program(decoy.location), stdout=subprocess.DEVNULL, check=True)
     monitor.step(3)
     monitor.stop()
     assert len(seen) == 1
@@ -182,6 +193,19 @@ def test_no_answer_means_no(tmp_path, monkeypatch):
     assert not (tmp_path / "h").exists()
 
 
+@pytest.mark.skipif(not processes.SUPPORTED, reason="cannot list programs here")
+def test_running_agents_are_found(tmp_path):
+    program = tmp_path / ("goosed.exe" if WINDOWS else "goosed")
+    shutil.copy(shutil.which("cmd" if WINDOWS else "sleep"), program)
+    child = subprocess.Popen([program] if WINDOWS else [program, "30"], stdin=subprocess.PIPE,
+                             stdout=subprocess.DEVNULL)
+    try:
+        assert ("Goose", child.pid) in {(a.name, a.pid) for a in discovery.running_agents()}
+    finally:
+        child.kill()
+        child.wait()
+
+
 def test_setup_needs_consent(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("sys.stdin", open(os.devnull))
     assert main(["--home", str(tmp_path / "h"), "setup"]) == 1
@@ -190,13 +214,13 @@ def test_setup_needs_consent(tmp_path, capsys, monkeypatch):
 
 
 def cli(home, *args, **kw):
-    return subprocess.Popen(
+    return start_program(
         [sys.executable, "-m", "trapai_personal.cli", "--home", str(home), *args],
-        env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path), "PATH": "/usr/bin:/bin"},
+        env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path)},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **kw)
 
 
-def test_command_line_from_setup_to_uninstall(tmp_path, need_lease):
+def test_command_line_from_setup_to_uninstall(tmp_path, need_naming):
     home, docs = tmp_path / "h", tmp_path / "docs"
     docs.mkdir()
     (docs / "mine.txt").write_text("mine")
@@ -208,11 +232,11 @@ def test_command_line_from_setup_to_uninstall(tmp_path, need_lease):
     while "Note: A program opening" not in monitor.stdout.readline():
         pass
     decoy = next(docs.glob("supplier*"))
-    subprocess.run(["cat", decoy], stdout=subprocess.DEVNULL, check=True)
+    subprocess.run(read_with_program(decoy), stdout=subprocess.DEVNULL, check=True)
     time.sleep(1)
     blocked = cli(home, "uninstall", "--yes")
     assert "already monitoring" in blocked.communicate(timeout=20)[0]
-    monitor.send_signal(signal.SIGTERM)
+    stop_program(monitor)
     output = monitor.communicate(timeout=20)[0]
     assert monitor.returncode == 0 and "opened a decoy document" in output
     event_id = re.search(r"trapai show (\S+)", output)[1]
@@ -222,6 +246,28 @@ def test_command_line_from_setup_to_uninstall(tmp_path, need_lease):
     assert cli(home, "uninstall", "--yes").wait(20) == 0
     assert not home.exists()
     assert [p.name for p in docs.iterdir()] == ["mine.txt"]
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Linux limits the wait by itself")
+def test_a_frozen_monitor_is_closed_and_reported_at_the_next_start(workspace, tmp_path,
+                                                                   need_naming):
+    decoy = workspace.decoys.deploy_file(DecoyType.DOCUMENT, tmp_path / "a.md")
+    monitor = cli(workspace.home.directory, "monitor")
+    assert "If TrapAI freezes, it is closed" in "".join(
+        iter(monitor.stdout.readline, "  Note: A program opening a decoy is paused briefly "
+             "(normally milliseconds).\n")) + monitor.stdout.readline()
+    time.sleep(1)
+    freeze(monitor)
+    reader = subprocess.Popen(read_with_program(decoy.location), stdout=subprocess.DEVNULL)
+    time.sleep(3)
+    assert reader.poll() is None
+    assert reader.wait(20) == 0 and monitor.wait(5) == 75
+    monitor.stdout.close()
+    following = Monitor(workspace)
+    following.start()
+    following.stop()
+    assert "did not shut down normally" in following.warnings[0]
+    assert len(following.warnings) == 1 and workspace.store.verify().ok  # history is intact
 
 
 def test_mcp_decoy_over_real_stdio(home):
@@ -237,6 +283,6 @@ def test_mcp_decoy_over_real_stdio(home):
     assert [json.loads(x)["id"] for x in out.splitlines()] == [1, 2]
     record, = workspace.store.records("event")
     assert record.payload["details"]["approval_required"] is True
-    if sys.platform.startswith("linux"):
+    if processes.SUPPORTED:
         assert record.payload["attribution"]["process"]["pid"] == os.getpid()
     workspace.close()

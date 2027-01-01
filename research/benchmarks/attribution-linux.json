@@ -1,0 +1,114 @@
+{
+  "system": "Linux-6.6.147-09723-g76038b445ba2-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "results": {
+    "quiet": {
+      "short": {
+        "linux-lease": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 90,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 24.2
+        },
+        "inotify": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 0,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 16.6
+        },
+        "polling": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 0,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 52.4
+        }
+      },
+      "hold": {
+        "linux-lease": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 90,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 40.1
+        },
+        "inotify": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 30,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 34.0
+        },
+        "polling": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 0,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 51.7
+        }
+      }
+    },
+    "busy": {
+      "short": {
+        "linux-lease": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 90,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 28.4
+        },
+        "inotify": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 0,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 15.4
+        },
+        "polling": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 0,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 51.8
+        }
+      },
+      "hold": {
+        "linux-lease": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 90,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 35.0
+        },
+        "inotify": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 30,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 21.4
+        },
+        "polling": {
+          "runs": 30,
+          "detected": 30,
+          "named_correctly": 0,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 51.2
+        }
+      }
+    }
+  }
+}

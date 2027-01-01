@@ -3,7 +3,6 @@
 testpaths = ["tests"]
 pythonpath = ["core/src", "personal/src", "corporate/src", "integrations/safeai/src", "tests"]
 addopts = "-q --import-mode=importlib"
-markers = ["lease: needs Linux file leases (skipped where unsupported)"]
 
 [tool.ruff]
 line-length = 100

@@ -6,7 +6,7 @@ import sys
 from conftest import ROOT
 
 
-def test_demo(need_lease):
+def test_demo(need_naming):
     done = subprocess.run([sys.executable, ROOT / "scripts" / "demo.py"],
                           capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stdout + done.stderr

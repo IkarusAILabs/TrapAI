@@ -25,6 +25,7 @@ from trapai_core.pipeline import Analyst, EventFactory
 from trapai_core.sensors import FileSensor, WatchError, best_sensor
 
 from .config import Home
+from .helper import start_helper
 from .notify import Notifier
 
 _DAY = 86_400
@@ -70,7 +71,7 @@ class Monitor:
         sensor: FileSensor | None = None,
     ) -> None:
         self.workspace = workspace
-        self.sensor = sensor or best_sensor(workspace.home.directory)
+        self.sensor = sensor or best_sensor(workspace.home.directory, start_helper)
         self.warnings: list[str] = []
         self._on_event = on_event
         self._lock_fd = self._single_instance()

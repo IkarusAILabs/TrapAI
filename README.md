@@ -7,11 +7,11 @@ One shared core, two products:
 - **TrapAI Personal**: *Know when your AI crosses the line.* Local only, no account, no server.
 - **TrapAI Corporate**: *Deception, behavioural intelligence and evidence for enterprise AI security.* Sensor nodes and a central control plane.
 
-**Status: early (0.1.0).** The first milestone works on Linux through both products. On Windows and macOS, TrapAI runs but is much weaker: it cannot name the program, and on a typical Windows system it does not notice when a decoy file is only read. Run `trapai status` to see what your computer supports, and see [what works today](docs/ROADMAP.md).
+**Status: early (0.1.0).** The first milestone works on Linux and Windows through both products. Windows is tested on Windows Server only, not yet on a Windows 10 or 11 desktop. On macOS, TrapAI runs but cannot name the program. Run `trapai status` to see what your computer supports, and see [what works today](docs/ROADMAP.md).
 
 ## See it work
 
-Needs Linux and Python 3.11 or newer. Nothing to install.
+Needs Linux or Windows, and Python 3.11 or newer. Nothing to install.
 
 ```bash
 python3 scripts/demo.py
