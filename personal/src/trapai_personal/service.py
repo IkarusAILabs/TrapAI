@@ -24,15 +24,13 @@ from trapai_core.models import (
 from trapai_core.pipeline import Analyst, EventFactory
 from trapai_core.sensors import FileSensor, WatchError, best_sensor
 
+from .background import AlreadyRunningError, take_lock
 from .config import Home
 from .helper import start_helper
 from .notify import Notifier
 
+__all__ = ["AlreadyRunningError", "Monitor", "Workspace"]
 _DAY = 86_400
-
-
-class AlreadyRunningError(RuntimeError):
-    pass
 
 
 class Workspace:
@@ -68,43 +66,30 @@ OnEvent = Callable[[Event, Assessment, bool], None]
 class Monitor:
     def __init__(
         self, workspace: Workspace, on_event: OnEvent = lambda *_: None,
-        sensor: FileSensor | None = None,
+        sensor: FileSensor | None = None, at_login: bool = False,
     ) -> None:
+        self._at_login = at_login
         self.workspace = workspace
         self.sensor = sensor or best_sensor(workspace.home.directory, start_helper)
         self.warnings: list[str] = []
         self._on_event = on_event
-        self._lock_fd = self._single_instance()
+        self._lock_fd = take_lock(workspace.home, "monitor.lock")
         self._watched: set[str] = set()
         self._failed: set[str] = set()
         self._apis: dict[str, ApiDecoy] = {}
         self._record_lock = threading.Lock()
         self._next_retention = 0.0
 
-    def _single_instance(self) -> int:
-        fd = os.open(self.workspace.home.directory / "monitor.lock",
-                     os.O_RDWR | os.O_CREAT, 0o600)
-        try:
-            if os.name == "posix":
-                import fcntl
-
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            else:
-                import msvcrt
-
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
-        except OSError as exc:
-            os.close(fd)
-            raise AlreadyRunningError("TrapAI is already monitoring.") from exc
-        return fd
-
     def start(self) -> None:
         store = self.workspace.store
         last = next((r.payload["action"] for r in store.records("audit") if r.payload
                      and r.payload["action"] in ("monitor.started", "monitor.stopped")), None)
         if last == "monitor.started":
-            self.warnings.append("TrapAI did not shut down normally last time. Something may "
-                                 "have stopped it, and activity since then was not recorded.")
+            self.warnings.append(
+                "TrapAI was still running when it last ended. That is normal if the computer "
+                "was shut down. Activity since then was not recorded." if self._at_login else
+                "TrapAI did not shut down normally last time. Something may "
+                "have stopped it, and activity since then was not recorded.")
             store.audit("monitor", "monitor.gap")
         check = store.verify()
         if not check.ok:

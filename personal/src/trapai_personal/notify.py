@@ -17,6 +17,11 @@ from .render import clean, headline
 _QUIET_SECONDS = 600
 
 
+def can_notify() -> bool:
+    return sys.platform == "darwin" or (
+        sys.platform.startswith("linux") and shutil.which("notify-send") is not None)
+
+
 def send_desktop(title: str, body: str) -> bool:
     """Arguments are passed as data, never through a shell or as script text."""
     if sys.platform.startswith("linux") and shutil.which("notify-send"):

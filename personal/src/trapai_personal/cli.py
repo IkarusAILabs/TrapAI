@@ -18,9 +18,10 @@ from trapai_core.models import DecoyType, Event
 from trapai_core.security import InsecureStorageError
 from trapai_core.sensors import WatchError, best_sensor
 
-from . import discovery, render
+from . import background, discovery, render
 from .config import ConfigError, Home
 from .helper import start_helper
+from .notify import can_notify, send_desktop
 from .service import AlreadyRunningError, Monitor, Workspace
 
 DISCLOSURE = """\
@@ -33,7 +34,7 @@ What TrapAI does on this computer
 What it does not do
   - It does not read your own files, your chats, your keystrokes or the screen.
   - It does not block or stop programs.
-Turn it off: stop the monitor. Remove everything: trapai uninstall
+Turn it off: trapai stop. Remove everything: trapai uninstall
 """
 
 
@@ -63,7 +64,7 @@ def cmd_setup(args: argparse.Namespace, home: Home) -> int:
         return 1
     home.create()
     say("TrapAI is set up. Next, add a decoy:\n  trapai decoy add document ~/Documents\n"
-        "Then start watching:\n  trapai monitor")
+        "Then start watching, here or in the background:\n  trapai monitor\n  trapai start")
     return 0
 
 
@@ -116,6 +117,8 @@ def cmd_decoy(args: argparse.Namespace, home: Home) -> int:
 
 
 def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
+    if not args.background:  # otherwise this is done by whoever started it
+        background.clear_stop(home)
     workspace = Workspace(home)
     stopping = False
 
@@ -130,7 +133,7 @@ def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
         say("-" * 72 + "\n" + render.alert(event, assessment, decoy) + "\n")
 
     try:
-        monitor = Monitor(workspace, show)
+        monitor = Monitor(workspace, show, at_login=args.background and not args.restarted)
         for name in ("SIGTERM", "SIGINT", "SIGBREAK"):  # SIGBREAK: Windows only
             if hasattr(signal, name):
                 signal.signal(getattr(signal, name), on_signal)
@@ -140,9 +143,11 @@ def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
         say(f"Watching {len(active)} decoy(s). Press Ctrl+C to stop.")
         _say_sensor(monitor.sensor.capabilities)
         try:
-            while not stopping:
+            while not stopping and not background.stop_requested(home):
                 for warning in monitor.warnings[reported:]:
                     say(f"Warning: {warning}")
+                    if args.restarted and workspace.config.notifications:
+                        send_desktop("TrapAI warning", render.clean(warning))
                 reported = len(monitor.warnings)
                 monitor.step(0.5)
         finally:
@@ -151,6 +156,52 @@ def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
         return 0
     finally:
         workspace.close()
+
+
+def cmd_background(args: argparse.Namespace, home: Home) -> int:
+    home.load()
+    return background.supervise(home)
+
+
+def cmd_start(args: argparse.Namespace, home: Home) -> int:
+    home.load()
+    background.start(home)
+    say("TrapAI is running in the background. To stop it: trapai stop")
+    _say_silent_alerts()
+    return 0
+
+
+def cmd_stop(args: argparse.Namespace, home: Home) -> int:
+    if not home.exists or not background.running(home):
+        say("TrapAI is not running.")
+        return 0
+    if not background.stop(home):
+        say("TrapAI did not stop. It may have frozen. Sign out to end it.")
+        return 1
+    say("Monitoring stopped.")
+    return 0
+
+
+def cmd_autostart(args: argparse.Namespace, home: Home) -> int:
+    home.load()
+    if args.action == "off":
+        say("TrapAI no longer starts at login." if background.disable_at_login(home)
+            else "TrapAI did not start at login. Nothing was changed.")
+        return 0
+    say("TrapAI will start each time you sign in, without a window, and watch your decoys.\n"
+        "To turn this off: trapai autostart off")
+    _say_silent_alerts()
+    if not _confirm("Start TrapAI at login?", args.yes):
+        return 1
+    background.enable_at_login(home)
+    say("TrapAI starts at your next login. To start it now: trapai start")
+    return 0
+
+
+def _say_silent_alerts() -> None:
+    if not can_notify():
+        say("This computer cannot show TrapAI's notifications yet. Alerts are recorded, but "
+            "you only see them with: trapai alerts")
 
 
 def _say_sensor(capabilities) -> None:  # type: ignore[no-untyped-def]
@@ -168,6 +219,8 @@ def cmd_status(args: argparse.Namespace, home: Home) -> int:
     config = home.load()
     say(DISCLOSURE.format(home=home.directory, days=config.retention_days))
     say("On this computer")
+    say(f"  Running now:                    {'yes' if background.running(home) else 'NO'}\n"
+        f"  Starts at login:                {'yes' if background.starts_at_login(home) else 'NO'}")
     sensor = best_sensor(home.directory, start_helper)
     _say_sensor(sensor.capabilities)
     sensor.close()
@@ -342,17 +395,21 @@ def cmd_uninstall(args: argparse.Namespace, home: Home) -> int:
         return 0
     if not _confirm("Remove all decoys, settings and recorded activity?", args.yes):
         return 1
+    if background.running(home):
+        raise AlreadyRunningError("TrapAI is already monitoring. Stop it first: trapai stop")
     workspace = Workspace(home)
     try:
-        monitor = Monitor(workspace)  # refuses while another monitor runs
+        monitor = Monitor(workspace)  # also refuses while another monitor runs
         monitor.stop()
         for decoy in workspace.decoys.active():
             _, note = workspace.decoys.retire(decoy.decoy_id)
             say(f"{decoy.label}: {note}")
+        if background.disable_at_login(home):
+            say("TrapAI no longer starts at login.")
         workspace.store.destroy()
     finally:
         workspace.close()
-    for name in ("config.json", "decoys.json", "monitor.lock"):
+    for name in ("config.json", "decoys.json", "monitor.lock", "background.lock"):
         (home.directory / name).unlink(missing_ok=True)
     try:
         home.directory.rmdir()
@@ -383,7 +440,15 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("--label")
     actions.add_parser("list")
     actions.add_parser("remove").add_argument("decoy_id")
-    add("monitor", cmd_monitor, "Watch the decoys and show alerts")
+    monitor = add("monitor", cmd_monitor, "Watch the decoys and show alerts here")
+    monitor.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
+    monitor.add_argument("--restarted", action="store_true", help=argparse.SUPPRESS)
+    add("start", cmd_start, "Watch the decoys in the background")
+    add("stop", cmd_stop, "Stop watching")
+    add("background", cmd_background, "Used by 'start' and at login")
+    autostart = add("autostart", cmd_autostart, "Start TrapAI when you sign in, or stop doing so")
+    autostart.add_argument("action", choices=["on", "off"])
+    autostart.add_argument("--yes", action="store_true")
     add("status", cmd_status, "Show what is monitored and what this computer supports")
     alerts = add("alerts", cmd_alerts, "List recent alerts")
     alerts.add_argument("--all", action="store_true", help="include routine activity")
@@ -412,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return int(args.run(args, Home(args.home)))
     except (ConfigError, DecoyError, WatchError, AlreadyRunningError,
-            InsecureStorageError) as exc:
+            InsecureStorageError, background.BackgroundError) as exc:
         print(render.clean(f"trapai: {exc}"), file=sys.stderr)
         return 1
 
