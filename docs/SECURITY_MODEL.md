@@ -20,14 +20,14 @@
 | Decoys separate from real resources | Generated content only; never overwrites; removes only its own unchanged files | Yes |
 | No real credentials | Invented `tk_` format; `.invalid` and `.example` domains; only a hash is kept | Yes |
 | No outgoing access from decoys | Core has no outgoing network code. **Not** enforced by the operating system. | By import rule |
-| No offensive behaviour | TrapAI cannot start, stop or block other programs. On Windows a watchdog can close TrapAI itself, and nothing else. | Yes |
+| No offensive behaviour | TrapAI cannot stop or block other programs. Personal starts only its own monitor, its watchdog and the system's notification tool. On Windows the watchdog can close TrapAI itself, and nothing else. | Yes |
 | Evidence integrity | HMAC chain, head record, recorded purges | Yes |
 | Node authentication | Signed requests, 5-minute window, no nonce reuse | Yes |
 | Authorisation | Three roles, checked per route | Yes |
 | Tenant isolation | Separate database and key per tenant; tenant taken from the credential | Yes |
 | Input validation | Strict event parser, size limits, path confinement on both sides | Yes |
 | Hostile names | Terminal control codes removed; Markdown escaped in reports | Yes |
-| Consent and removal | Setup explains and asks; uninstall removes everything it made | Yes |
+| Consent and removal | Setup explains and asks; start at login is off by default and asks; uninstall removes everything it made | Yes |
 | Encryption in transit | Nodes refuse plain HTTP except on loopback; TLS comes from your proxy | Partly |
 
 ## Known gaps
