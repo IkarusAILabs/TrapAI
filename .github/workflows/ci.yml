@@ -63,6 +63,9 @@ jobs:
           python-version: "3.13"
       - run: pip install "pytest>=8,<10"
       - run: pytest -ra --durations=5
+      - name: Attribution benchmark (manual runs only)
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
+        run: python research/benchmarks/attribution.py
       # GitHub's Windows user is an administrator. TrapAI must not need that.
       - name: Sensor tests as a basic user
         if: runner.os == 'Windows'
