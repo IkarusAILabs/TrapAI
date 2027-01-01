@@ -1,8 +1,9 @@
 import json
-import multiprocessing
 import os
 import sqlite3
 import stat
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -86,20 +87,21 @@ def test_duplicate_ids_are_ignored_atomically(store):
     assert len(store.records()) == 2
 
 
-def _writer(directory, prefix):
-    with EvidenceStore(directory) as item:
-        for index in range(25):
-            item.append("event", {"n": index}, f"{prefix}-{index}")
+WRITER = """
+import sys
+from pathlib import Path
+from trapai_core.evidence import EvidenceStore
+with EvidenceStore(Path(sys.argv[1])) as item:
+    for index in range(25):
+        item.append("event", {"n": index}, f"{sys.argv[2]}-{index}")
+"""
 
 
 def test_several_processes_can_write(store):
-    jobs = [multiprocessing.Process(target=_writer, args=(store.directory, f"p{i}"))
+    jobs = [subprocess.Popen([sys.executable, "-c", WRITER, store.directory, f"p{i}"],
+                             env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path)})
             for i in range(4)]
-    for job in jobs:
-        job.start()
-    for job in jobs:
-        job.join()
-        assert job.exitcode == 0
+    assert [job.wait(60) for job in jobs] == [0, 0, 0, 0]
     result = store.verify()
     assert result.ok and result.records == 100 and not result.warnings
 

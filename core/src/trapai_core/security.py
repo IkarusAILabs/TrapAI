@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import secrets
 import stat
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import TypeVar
 
 
 class InsecureStorageError(RuntimeError):
@@ -14,6 +18,23 @@ class InsecureStorageError(RuntimeError):
 
 
 _POSIX = os.name == "posix"
+_T = TypeVar("_T")
+
+
+def _retry_if_busy(action: Callable[[], _T]) -> _T:
+    """Windows refuses to replace or open a file at the moment another process uses it.
+
+    That happens when the monitor and a command run together, or when a virus
+    scanner looks at a new file. It clears in milliseconds.
+    """
+    for attempt in range(50):
+        try:
+            return action()
+        except PermissionError:
+            if _POSIX or attempt == 49:
+                raise
+            time.sleep(0.02)
+    raise AssertionError("unreachable")
 
 
 def private_dir(path: Path) -> Path:
@@ -39,6 +60,9 @@ def private_dir(path: Path) -> Path:
 
 def write_new(path: Path, data: bytes, mode: int = 0o600) -> os.stat_result:
     """Create a file that must not exist yet. Never follows a symlink."""
+    # Windows has no O_NOFOLLOW and would create the target of a dangling link.
+    if not hasattr(os, "O_NOFOLLOW") and os.path.lexists(path):
+        raise FileExistsError(errno.EEXIST, "already exists", str(path))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     flags |= getattr(os, "O_BINARY", 0)
     fd = os.open(path, flags, mode)
@@ -53,11 +77,16 @@ def write_private(path: Path, data: bytes) -> None:
     """Atomically replace a private file."""
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(6)}")
     write_new(temporary, data)
-    os.replace(temporary, path)
+    try:
+        _retry_if_busy(lambda: os.replace(temporary, path))
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def read_private(path: Path) -> bytes:
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = _retry_if_busy(lambda: os.open(path, flags))
     with os.fdopen(fd, "rb") as handle:
         if _POSIX:
             info = os.fstat(handle.fileno())
