@@ -188,6 +188,8 @@ def check_freeze(watcher: Monitor, path: Path) -> None:
 def check_notification() -> None:
     from trapai_personal import windows_toast
 
+    # Its own identity, so that cleaning up leaves the alerts of an installed TrapAI alone.
+    windows_toast.APP_ID += ".Check"
     say("\n4. Can TrapAI show a notification?")
     try:
         windows_toast.show("TrapAI test", "If you can read this, notifications work.")

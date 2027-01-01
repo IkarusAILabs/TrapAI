@@ -257,7 +257,10 @@ def test_login_entry_runs_trapai(home, login, installed, monkeypatch):
 def test_login_needs_consent_and_an_installed_trapai(home, login, monkeypatch, capsys):
     arguments = ["--home", str(home.directory), "autostart", "on"]
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    looked = []
+    monkeypatch.setattr("trapai_personal.cli.can_notify", lambda: looked.append(1))
     assert main(arguments) == 1 and background._read_entry() is None
+    assert not looked  # on Windows, looking stores a name in the registry
     monkeypatch.setattr(background.subprocess, "run", lambda *a, **k:
                         subprocess.CompletedProcess(a, 1))
     assert main([*arguments, "--yes"]) == 1 and background._read_entry() is None
