@@ -144,6 +144,13 @@ def _register() -> None:
         winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, _NAME)
 
 
+def _allowed(windows: _Runtime, notifier: Any) -> bool:
+    try:
+        return windows.number(notifier, _SETTING) == 0
+    except OSError:
+        return True  # Windows has no setting for a program that never notified before
+
+
 def show(title: str, body: str) -> None:
     """Raises OSError if Windows refuses it or the user turned TrapAI's notifications off."""
     _register()
@@ -157,7 +164,7 @@ def show(title: str, body: str) -> None:
         notifier = windows.get(windows.factory(_MANAGER_NAME, _MANAGER), _NOTIFIER_FOR,
                                windows.text(APP_ID))
         windows.call(notifier, _SHOW, toast)
-        if windows.number(notifier, _SETTING) != 0:
+        if not _allowed(windows, notifier):
             raise OSError("notifications are turned off in the Windows settings")
 
 
@@ -168,7 +175,7 @@ def enabled() -> bool:
         with _runtime() as windows:
             notifier = windows.get(windows.factory(_MANAGER_NAME, _MANAGER), _NOTIFIER_FOR,
                                    windows.text(APP_ID))
-            return windows.number(notifier, _SETTING) == 0
+            return _allowed(windows, notifier)
     except OSError:
         return False
 
