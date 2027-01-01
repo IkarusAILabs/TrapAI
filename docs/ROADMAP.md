@@ -24,7 +24,7 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 ## Next, in order
 
-1. Try the Windows sensor on Windows 10 and 11 desktops with antivirus software.
+1. Try the Windows sensor on Windows 10 and 11 desktops with antivirus software, using [this check](WINDOWS_CHECK.md).
 2. A macOS sensor that names programs (Endpoint Security).
 3. A scenario runner with real agents, to measure detection, false positives and decoy recognition.
 4. Personal dashboard and start at login.

@@ -66,6 +66,9 @@ jobs:
       - name: Attribution benchmark (manual runs only)
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         run: python research/benchmarks/attribution.py
+      - name: The check that people run on their own PC
+        if: runner.os == 'Windows'
+        run: python scripts/windows_check.py --folder "$env:USERPROFILE"
       # GitHub's Windows user is an administrator. TrapAI must not need that.
       - name: Sensor tests as a basic user
         if: runner.os == 'Windows'
