@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="t">
+  <title id="t">TrapAI. Know when your AI crosses the line.</title>
+  <rect width="1200" height="300" rx="20" fill="#14171f"/>
+  <g fill="none" stroke="#ff9f43">
+    <circle cx="960" cy="150" r="44" stroke-width="10"/>
+    <circle cx="960" cy="150" r="82" stroke-width="3" opacity=".55"/>
+    <circle cx="960" cy="150" r="120" stroke-width="2" opacity=".25"/>
+  </g>
+  <circle cx="960" cy="150" r="14" fill="#ff9f43"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="70" y="148" font-size="88" font-weight="700" fill="#ffffff">Trap<tspan fill="#ff9f43">AI</tspan></text>
+    <text x="74" y="202" font-size="30" fill="#d5d9e3">Know when your AI crosses the line.</text>
+    <text x="74" y="242" font-size="20" fill="#9aa3b5">Decoys and evidence for AI agents</text>
+  </g>
+</svg>
