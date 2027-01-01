@@ -143,8 +143,10 @@ def supervisor(home):
             "sys.exit(b.supervise(Home(Path(sys.argv[1])), first_delay=0.5))")
     item = subprocess.Popen([sys.executable, "-c", code, home.directory])
     yield item
+    # A test can end before this has started, and then there is nothing to stop yet.
+    wait_for(lambda: item.poll() is not None or background.monitor_running(home))
     if item.poll() is None:
-        background.stop(home)
+        assert background.stop(home)
         item.wait(10)
 
 
