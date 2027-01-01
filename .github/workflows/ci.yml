@@ -77,7 +77,7 @@ jobs:
           cd /d $pwd
           "$python" -c "import ctypes; print('administrator:', bool(ctypes.windll.shell32.IsUserAnAdmin()))" > $out\log.txt
           set TRAPAI_REQUIRE_NAMING=1
-          "$python" -m pytest -p no:cacheprovider --basetemp $out\tmp tests/core/test_sensors.py tests/core/test_processes.py >> $out\log.txt 2>&1
+          "$python" -m pytest -p no:cacheprovider --basetemp $out\tmp tests/core/test_sensors.py tests/core/test_processes.py tests/core/test_watchdog.py >> $out\log.txt 2>&1
           echo finished %errorlevel% >> $out\log.txt
           "@
           runas /trustlevel:0x20000 "cmd /c $out\run.cmd"

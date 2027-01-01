@@ -123,6 +123,16 @@ def test_milestone_with_safeai_manifest(served, tmp_path, need_naming):
     node.close()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
+def test_a_node_has_a_watchdog(served, tmp_path, need_naming):
+    site, url = served
+    node = make_node(site, url, tmp_path)
+    helper = node.sensor._helper
+    assert helper.poll() is None
+    node.close()
+    assert helper.poll() is not None
+
+
 def test_events_survive_an_outage(served, tmp_path, need_naming):
     site, url = served
     site.assign("a.md")

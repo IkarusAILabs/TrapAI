@@ -20,6 +20,7 @@ from trapai_core.sensors import WatchError, best_sensor
 
 from . import discovery, render
 from .config import ConfigError, Home
+from .helper import start_helper
 from .service import AlreadyRunningError, Monitor, Workspace
 
 DISCLOSURE = """\
@@ -167,7 +168,7 @@ def cmd_status(args: argparse.Namespace, home: Home) -> int:
     config = home.load()
     say(DISCLOSURE.format(home=home.directory, days=config.retention_days))
     say("On this computer")
-    sensor = best_sensor(home.directory)
+    sensor = best_sensor(home.directory, start_helper)
     _say_sensor(sensor.capabilities)
     sensor.close()
     return 0

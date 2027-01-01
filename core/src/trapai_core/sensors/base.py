@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..models import DecoyType, Observation
 
@@ -35,8 +36,16 @@ class FileSensor(Protocol):
     def close(self) -> None: ...
 
 
-def best_sensor(probe_dir: Path) -> FileSensor:
-    """The strongest sensor that works here, tested by trying it."""
+# Starts a command that receives the given Windows handles. Returns a subprocess.Popen.
+StartHelper = Callable[[list[str], list[int]], Any]
+
+
+def best_sensor(probe_dir: Path, start_helper: StartHelper | None = None) -> FileSensor:
+    """The strongest sensor that works here, tested by trying it.
+
+    The Windows sensor uses ``start_helper`` to run its watchdog. Without it, a frozen
+    TrapAI can hold up programs that open a decoy.
+    """
     from .polling import PollingSensor
 
     if sys.platform.startswith("linux"):
@@ -48,5 +57,5 @@ def best_sensor(probe_dir: Path) -> FileSensor:
         from .windows_oplock import OplockSensor
 
         if OplockSensor.supported(probe_dir):
-            return OplockSensor()
+            return OplockSensor(start_helper)
     return PollingSensor(probe_dir)

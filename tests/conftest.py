@@ -42,6 +42,16 @@ def stop_program(program) -> None:
     program.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGTERM)
 
 
+def freeze(program) -> None:
+    """Suspend every thread of a program, as a debugger or Task Manager can."""
+    import ctypes
+    from ctypes import wintypes
+
+    suspend = ctypes.WinDLL("ntdll").NtSuspendProcess
+    suspend.argtypes = [wintypes.HANDLE]
+    assert suspend(int(program._handle)) == 0
+
+
 @pytest.fixture
 def need_naming(tmp_path):
     """For tests that need a sensor able to name the program behind an open."""

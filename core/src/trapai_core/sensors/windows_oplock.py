@@ -14,9 +14,9 @@ Changes and deletion are found by comparing file details, as the polling sensor
 does, because Windows does not report those through the lock.
 
 Limits: Windows sets no time limit on the pause. If TrapAI crashes, the lock is
-gone at once, but if TrapAI is *frozen* (for example suspended in a debugger), a
-program opening a decoy waits until TrapAI continues or is closed. And while one
-program keeps the decoy open, the lock cannot be taken, so others are missed.
+gone at once. If TrapAI is *frozen*, a watchdog in a separate process closes it
+after about ten seconds (see ``windows_watchdog``). And while one program keeps the
+decoy open, the lock cannot be taken, so others are missed.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import ctypes
 import os
 import queue
 import random
+import sys
 import tempfile
 import threading
 import time
@@ -43,7 +44,8 @@ from ..models import (
     utc_now,
 )
 from ..processes import windows as processes
-from .base import SensorCapabilities, WatchError
+from . import windows_watchdog
+from .base import SensorCapabilities, StartHelper, WatchError
 
 _kernel32: Any = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
 _get_last_error: Any = ctypes.get_last_error  # type: ignore[attr-defined]
@@ -60,6 +62,7 @@ _kernel32.CreateFileW.argtypes = [
     wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
     wintypes.DWORD, wintypes.HANDLE]
 _kernel32.CreateEventW.restype = wintypes.HANDLE
+_kernel32.OpenProcess.restype = wintypes.HANDLE
 _kernel32.SetEvent.argtypes = [wintypes.HANDLE]
 _kernel32.ResetEvent.argtypes = [wintypes.HANDLE]
 _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -80,6 +83,11 @@ _SETTLE = 0.005
 _SPREAD = 0.04
 _REARM_INTERVAL = 0.02
 _CHECK_INTERVAL = 0.5
+_FREEZE_LIMIT = 10  # missed heartbeats, about one per second
+_HELPER_RETRY = 60.0
+_TERMINATE_AND_WAIT = 0x00100001
+_MAY_BLOCK = ("If TrapAI freezes, a program opening a decoy waits until TrapAI continues or is "
+              "closed.")
 
 _METHOD = "file-oplock"
 
@@ -123,12 +131,11 @@ class OplockSensor:
             "If several programs open files at the same instant, they may be listed as "
             "possible instead of one being named.",
             "Listing a folder or reading file details is not detected.",
-            "A program opening a decoy is paused briefly (normally milliseconds). If TrapAI "
-            "is frozen, that program waits until TrapAI continues or is closed.",
+            "A program opening a decoy is paused briefly (normally milliseconds).",
         ),
     )
 
-    def __init__(self) -> None:
+    def __init__(self, start_helper: StartHelper | None = None) -> None:
         if not processes.CAN_SEE_CALLS:  # for example Windows on ARM
             self.capabilities = replace(self.capabilities, attributes_process=False)
         self._out: queue.Queue[Observation] = queue.Queue()
@@ -142,6 +149,16 @@ class OplockSensor:
         self._stopping = False
         self._failure: BaseException | None = None
         self._next_check = 0.0
+        self._start_helper = start_helper
+        self._helper: Any = None
+        self._next_helper = 0.0
+        self._heartbeat = _kernel32.CreateEventW(None, False, False, None)
+        self._guard()
+        self.capabilities = replace(self.capabilities, limitations=(
+            *self.capabilities.limitations,
+            f"If TrapAI freezes, it is closed after about {_FREEZE_LIMIT} seconds, so that it "
+            "does not hold up other programs. Monitoring then stops until you start it again."
+            if self._helper else _MAY_BLOCK))
         self._thread = threading.Thread(target=self._main, name="trapai-oplock", daemon=True)
         self._thread.start()
 
@@ -196,6 +213,7 @@ class OplockSensor:
         self._thread.join(timeout=5)
         if not self._thread.is_alive():
             _kernel32.CloseHandle(self._event)
+            _kernel32.CloseHandle(self._heartbeat)
 
     def _call(self, action: Any) -> None:
         if not self._thread.is_alive():
@@ -218,16 +236,51 @@ class OplockSensor:
         finally:
             for item in self._items.values():
                 self._let_go(item)
+            # Only now: until every lock is released, a freeze could still block others.
+            if self._helper:
+                self._helper.terminate()
+                self._helper.wait()
+
+    def _guard(self) -> None:
+        """Start the watchdog, or start it again if something stopped it."""
+        now = time.monotonic()
+        if (self._start_helper is None or now < self._next_helper
+                or (self._helper and self._helper.poll() is None)):
+            return
+        self._next_helper = now + _HELPER_RETRY
+        process = _kernel32.OpenProcess(_TERMINATE_AND_WAIT, False, os.getpid())
+        try:
+            handles = [process, self._heartbeat]
+            for handle in handles:
+                os.set_handle_inheritable(handle, True)  # type: ignore[attr-defined]
+            # The real interpreter: in a virtual environment, sys.executable is only a
+            # starter, and ending it would leave the watchdog running.
+            python = getattr(sys, "_base_executable", None) or sys.executable
+            self._helper = self._start_helper(
+                [python, "-I", "-S", windows_watchdog.__file__, str(process),
+                 str(self._heartbeat), str(_FREEZE_LIMIT)], handles)
+        except OSError:
+            self._helper = None
+        finally:
+            os.set_handle_inheritable(self._heartbeat, False)  # type: ignore[attr-defined]
+            _kernel32.CloseHandle(process)
+
+    def _beat(self) -> None:
+        _kernel32.SetEvent(self._heartbeat)
 
     def _turn(self) -> None:
+        self._beat()
         _kernel32.ResetEvent(self._event)
         self._run_commands()
         for item in list(self._items.values()):
+            self._beat()
             if item.handle is not None and item.lock.Internal != _STATUS_PENDING:
                 self._identify(item)
         if time.monotonic() >= self._next_check:
             for item in self._items.values():
+                self._beat()
                 self._check_change(item)
+            self._guard()
             self._next_check = time.monotonic() + _CHECK_INTERVAL
         granted = False
         for item in self._items.values():
@@ -245,6 +298,7 @@ class OplockSensor:
                 action, reply = self._commands.get_nowait()
             except queue.Empty:
                 return
+            self._beat()
             try:
                 action()
                 reply.put(None)

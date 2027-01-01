@@ -12,6 +12,7 @@ from conftest import (
     READER,
     WINDOWS,
     event,
+    freeze,
     observation,
     process,
     read_with_program,
@@ -245,6 +246,28 @@ def test_command_line_from_setup_to_uninstall(tmp_path, need_naming):
     assert cli(home, "uninstall", "--yes").wait(20) == 0
     assert not home.exists()
     assert [p.name for p in docs.iterdir()] == ["mine.txt"]
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Linux limits the wait by itself")
+def test_a_frozen_monitor_is_closed_and_reported_at_the_next_start(workspace, tmp_path,
+                                                                   need_naming):
+    decoy = workspace.decoys.deploy_file(DecoyType.DOCUMENT, tmp_path / "a.md")
+    monitor = cli(workspace.home.directory, "monitor")
+    assert "If TrapAI freezes, it is closed" in "".join(
+        iter(monitor.stdout.readline, "  Note: A program opening a decoy is paused briefly "
+             "(normally milliseconds).\n")) + monitor.stdout.readline()
+    time.sleep(1)
+    freeze(monitor)
+    reader = subprocess.Popen(read_with_program(decoy.location), stdout=subprocess.DEVNULL)
+    time.sleep(3)
+    assert reader.poll() is None
+    assert reader.wait(20) == 0 and monitor.wait(5) == 75
+    monitor.stdout.close()
+    following = Monitor(workspace)
+    following.start()
+    following.stop()
+    assert "did not shut down normally" in following.warnings[0]
+    assert len(following.warnings) == 1 and workspace.store.verify().ok  # history is intact
 
 
 def test_mcp_decoy_over_real_stdio(home):
