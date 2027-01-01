@@ -12,6 +12,7 @@ import os
 import plistlib
 import re
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -163,9 +164,15 @@ def supervise(home: Home, first_delay: float = FIRST_DELAY) -> int:
                 time.sleep(0.2)
             if child.returncode == 0 or stop_requested(home) or not home.exists:
                 break
-            workspace = Workspace(home)
-            workspace.store.audit("monitor", "monitor.restarting", exit_code=child.returncode)
-            workspace.close()
+            try:
+                workspace = Workspace(home)
+                try:
+                    workspace.store.audit(
+                        "monitor", "monitor.restarting", exit_code=child.returncode)
+                finally:
+                    workspace.close()
+            except (OSError, sqlite3.Error, RuntimeError):
+                pass  # starting again matters more. The monitor reports the gap itself.
             if time.monotonic() - begin > _STABLE:
                 delay = first_delay
             end = time.monotonic() + delay

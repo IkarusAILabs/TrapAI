@@ -6,10 +6,13 @@ or on Windows their own registry key, so they never touch the real login setting
 
 import os
 import plistlib
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import venv
+from pathlib import Path
 
 import pytest
 from conftest import ROOT, WINDOWS, freeze, read_with_program
@@ -23,9 +26,16 @@ from trapai_personal.service import Workspace
 
 
 @pytest.fixture
-def home(tmp_path, monkeypatch):
+def short_path():
+    """Windows runs login entries of at most 260 characters, and tmp_path is long."""
+    with tempfile.TemporaryDirectory(prefix="t", ignore_cleanup_errors=True) as name:
+        yield Path(name)
+
+
+@pytest.fixture
+def home(short_path, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join(sys.path))
-    item = Home(tmp_path / "home")
+    item = Home(short_path / "home")
     config = item.create()
     config.notifications = False
     item.save(config)
@@ -52,9 +62,9 @@ def login(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def installed(tmp_path, monkeypatch):
+def installed(short_path, monkeypatch):
     """An environment where TrapAI is found without PYTHONPATH, as after pip install."""
-    folder = tmp_path / "environment"
+    folder = short_path / "env"
     venv.create(folder, with_pip=False, symlinks=not WINDOWS)
     site = next(folder.glob("Lib/site-packages" if WINDOWS else "lib/python*/site-packages"))
     (site / "trapai.pth").write_text(f"{ROOT / 'core/src'}\n{ROOT / 'personal/src'}\n")
@@ -164,6 +174,9 @@ def test_stopping_works_while_waiting_to_restart(home, monkeypatch):
             return 1
 
     started = []
+    # The history cannot be opened either. That must not stop the restarts.
+    monkeypatch.setattr("trapai_personal.service.Workspace",
+                        lambda home: (_ for _ in ()).throw(sqlite3.OperationalError("busy")))
     monkeypatch.setattr(background.subprocess, "Popen", lambda *a, **k: started.append(a)
                         or Failing())
     monkeypatch.setattr(background.signal, "signal", lambda *a: None)
@@ -226,8 +239,8 @@ def test_login_needs_consent_and_an_installed_trapai(home, login, monkeypatch, c
     assert "must be installed" in capsys.readouterr().err
 
 
-def test_uninstall_removes_only_its_own_login_entry(home, login, installed, tmp_path):
-    other = Home(tmp_path / "home2")  # a name that starts the same
+def test_uninstall_removes_only_its_own_login_entry(home, login, installed, short_path):
+    other = Home(short_path / "home2")  # a name that starts the same
     other.create()
     background.enable_at_login(other)
     with pytest.raises(background.BackgroundError):
@@ -235,6 +248,13 @@ def test_uninstall_removes_only_its_own_login_entry(home, login, installed, tmp_
     assert main(["--home", str(home.directory), "uninstall", "--yes"]) == 0
     assert not home.directory.exists() and background.starts_at_login(other)
     assert main(["--home", str(other.directory), "uninstall", "--yes"]) == 0
+    assert background._read_entry() is None
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows limit")
+def test_a_path_too_long_for_windows_is_refused(login, installed, tmp_path):
+    with pytest.raises(background.BackgroundError, match="too long"):
+        background.enable_at_login(Home(tmp_path / ("x" * 200)))
     assert background._read_entry() is None
 
 

@@ -20,3 +20,5 @@ All decided 2027-01-01. All can be reversed unless noted.
 | D-14 | Opportunistic locks for attribution on Windows | Works without administrator rights, unlike ETW and auditing. Cost: undocumented process calls, and no time limit if TrapAI is frozen. | A signed, privileged service exists |
 | D-15 | On Windows, list candidates when more than one fits | Windows does not say who waits for the lock. A wrong name is worse than no name. | Windows offers a way to ask |
 | D-16 | The watchdog closes a frozen TrapAI instead of only freeing its locks | Closing is certain to release them. Freeing locks inside a frozen program could corrupt it if it recovers. Cost: monitoring stops until it is started again. | TrapAI runs as a service that restarts by itself |
+| D-17 | Background running is a supervisor process, not a system service | Works the same on three systems, without administrator rights. Cost: a program of the same user can stop both processes. | A privileged service exists |
+| D-18 | Start at login is off until the user turns it on | Nothing should run unseen without consent | Never |

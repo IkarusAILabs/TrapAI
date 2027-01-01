@@ -68,6 +68,19 @@ The decoy API and decoy MCP server do not depend on the file sensor, so they det
 
 On macOS, naming programs needs Endpoint Security, which requires an entitlement from Apple. See milestone P2.
 
+## Running Personal in the background
+
+`trapai start`, and the login entry if the user turned it on, run `trapai background`. It runs the monitor as a child process.
+
+- If the monitor ends unexpectedly, it starts again after 5 seconds. Each further failure doubles the wait, up to 5 minutes. Ten minutes of normal running resets it.
+- The restart is recorded in the history, and the user is notified where notifications work.
+- `trapai stop` writes a file named `stop` in the data folder. Both processes look for it, so they end normally and leave no false warning.
+- A frozen monitor is restarted on Windows only, because only Windows has the watchdog. Elsewhere the monitor restarts after a crash, but not after a freeze.
+
+The login entry is for the current user only and needs no administrator rights: a value in the registry's `Run` key on Windows, an autostart file on Linux (graphical sessions only), and a LaunchAgent on macOS. TrapAI first checks that it can start without the settings of the current terminal. One entry exists per user.
+
+After a shutdown, TrapAI cannot tell a normal shutdown from being stopped by another program. At login it therefore says both are possible.
+
 ## Sessions
 
 Events are grouped by the recognised agent process, else the acting process, else the remote address. Unknown actors are never merged.

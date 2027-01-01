@@ -148,3 +148,45 @@ def test_confined_refuses_symlink_escape(tmp_path):
     with pytest.raises(ValueError):
         confined(tmp_path / "root", "link/x")
     assert confined(tmp_path / "root", "a/b.txt").name == "b.txt"
+
+
+def test_opening_while_other_processes_close(tmp_path):
+    """On Windows this can fail for an instant. It must not reach the user."""
+    code = ("import sys; from pathlib import Path; from trapai_core.evidence import EvidenceStore\n"
+            "for i in range(40):\n"
+            "    s = EvidenceStore(Path(sys.argv[1])); s.audit('a', 'b'); s.close()")
+    EvidenceStore(tmp_path / "e").close()
+    env = os.environ | {"PYTHONPATH": os.pathsep.join(sys.path)}
+    workers = [subprocess.Popen([sys.executable, "-c", code, tmp_path / "e"], env=env)
+               for _ in range(4)]
+    assert [w.wait(60) for w in workers] == [0] * 4
+    with EvidenceStore(tmp_path / "e") as store:
+        assert store.verify().ok and len(list(store.records("audit", limit=1000))) == 160
+
+
+def test_opening_retries_only_passing_errors(tmp_path, monkeypatch):
+    real, calls = sqlite3.connect, []
+
+    def connect(code):
+        class Broken:
+            def execute(self, *_):
+                error = sqlite3.OperationalError("disk I/O error")
+                error.sqlite_errorcode = code
+                raise error
+
+            def close(self):
+                pass
+
+        def choose(*args, **kw):
+            calls.append(1)
+            return Broken() if len(calls) < 3 else real(*args, **kw)
+        return choose
+
+    monkeypatch.setattr(sqlite3, "connect", connect(sqlite3.SQLITE_IOERR))
+    EvidenceStore(tmp_path / "a").close()
+    assert len(calls) == 3
+    calls.clear()
+    monkeypatch.setattr(sqlite3, "connect", connect(sqlite3.SQLITE_FULL))
+    with pytest.raises(sqlite3.OperationalError):
+        EvidenceStore(tmp_path / "b")
+    assert len(calls) == 1

@@ -29,7 +29,9 @@ pip install ./core ./personal
 |---|---|
 | `trapai setup` | Explains what is monitored, then asks for consent |
 | `trapai decoy add document ~/Documents` | Adds a decoy (also `credential`, `database_records`, `canary_file`, `api_endpoint`, `mcp_tool`) |
-| `trapai monitor` | Watches the decoys and shows alerts |
+| `trapai monitor` | Watches the decoys and shows alerts in the terminal |
+| `trapai start`, `trapai stop` | Watches in the background instead |
+| `trapai autostart on` | Starts TrapAI when you sign in. Off unless you turn it on. |
 | `trapai status` | Shows what this computer supports |
 | `trapai discover` | Lists known AI agents and MCP servers |
 | `trapai uninstall` | Removes decoys, settings and history |

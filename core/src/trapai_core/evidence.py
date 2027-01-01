@@ -18,6 +18,7 @@ import json
 import shutil
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -29,6 +30,7 @@ from . import security
 from .models import new_id, utc_now
 
 KINDS = ("event", "assessment", "annotation", "audit", "purge")
+_OPEN_PATIENCE = 3.0  # seconds
 _GENESIS = "0" * 64
 
 
@@ -64,18 +66,38 @@ class EvidenceStore:
             except FileExistsError:
                 pass
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(
-            self._path, timeout=30, isolation_level=None, check_same_thread=False
-        )
-        self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute("PRAGMA synchronous=FULL")
-        self._db.execute("PRAGMA secure_delete=ON")
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS records("
-            "seq INTEGER PRIMARY KEY, kind TEXT NOT NULL, record_id TEXT NOT NULL UNIQUE,"
-            "created_at TEXT NOT NULL, payload TEXT, payload_sha256 TEXT NOT NULL,"
-            "mac TEXT NOT NULL)"
-        )
+        self._db = self._open()
+
+    def _open(self) -> sqlite3.Connection:
+        """Open the database, trying again for a moment if another process is closing it.
+
+        The last process to close it removes two helper files. On Windows, opening it at
+        that instant fails. Nothing has been written yet, so trying again is safe.
+        """
+        end = time.monotonic() + _OPEN_PATIENCE
+        while True:
+            db = sqlite3.connect(
+                self._path, timeout=30, isolation_level=None, check_same_thread=False)
+            try:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute("PRAGMA synchronous=FULL")
+                db.execute("PRAGMA secure_delete=ON")
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS records("
+                    "seq INTEGER PRIMARY KEY, kind TEXT NOT NULL, record_id TEXT NOT NULL UNIQUE,"
+                    "created_at TEXT NOT NULL, payload TEXT, payload_sha256 TEXT NOT NULL,"
+                    "mac TEXT NOT NULL)")
+                return db
+            except sqlite3.OperationalError as exc:
+                db.close()
+                passing = exc.sqlite_errorcode & 0xFF in (
+                    sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN)
+                if not passing or time.monotonic() > end:
+                    raise
+            except BaseException:
+                db.close()
+                raise
+            time.sleep(0.02)
 
     def close(self) -> None:
         with self._lock:
