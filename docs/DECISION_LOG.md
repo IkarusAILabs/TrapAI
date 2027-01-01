@@ -19,3 +19,4 @@ All decided 2027-01-01. All can be reversed unless noted.
 | D-13 | Refuse links by checking first on Windows | Windows has no atomic "do not follow links" flag in Python. A tiny race remains. | A native Windows helper exists |
 | D-14 | Opportunistic locks for attribution on Windows | Works without administrator rights, unlike ETW and auditing. Cost: undocumented process calls, and no time limit if TrapAI is frozen. | A signed, privileged service exists |
 | D-15 | On Windows, list candidates when more than one fits | Windows does not say who waits for the lock. A wrong name is worse than no name. | Windows offers a way to ask |
+| D-16 | The watchdog closes a frozen TrapAI instead of only freeing its locks | Closing is certain to release them. Freeing locks inside a frozen program could corrupt it if it recovers. Cost: monitoring stops until it is started again. | TrapAI runs as a service that restarts by itself |

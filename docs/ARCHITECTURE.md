@@ -46,7 +46,13 @@ Ordinary file notifications do not say who acted, and looking afterwards fails f
 - several suspects but only one continues: named, medium confidence;
 - several continue: all listed as possible, none named.
 
-If TrapAI crashes, the lock is dropped at once. Windows has **no time limit** if TrapAI is frozen: the opener waits until TrapAI continues or is closed.
+If TrapAI crashes, the lock is dropped at once. If it freezes, Windows sets no time limit, so TrapAI brings its own: a **watchdog** in a separate process.
+
+- The sensor sends a heartbeat. After about 10 missed ones, one per second, the watchdog closes TrapAI, and Windows releases the locks.
+- It holds a handle to that one process and never looks for others. It ends when TrapAI does.
+- It counts its own checks, not the time, so waking a sleeping computer should not look like a freeze.
+- Core may not start programs, so each product passes in a function that starts it (`helper.py`). If it stops, the sensor starts it again.
+- Monitoring stays off after such a stop. Personal says at the next start that TrapAI did not shut down normally.
 
 The Windows method reads process and thread details through `NtQuerySystemInformation` and `NtQueryInformationThread`. Microsoft does not promise to keep these stable. If they or the lock are not available, TrapAI falls back to polling and says so in `trapai status`.
 

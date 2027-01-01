@@ -20,7 +20,7 @@
 | Decoys separate from real resources | Generated content only; never overwrites; removes only its own unchanged files | Yes |
 | No real credentials | Invented `tk_` format; `.invalid` and `.example` domains; only a hash is kept | Yes |
 | No outgoing access from decoys | Core has no outgoing network code. **Not** enforced by the operating system. | By import rule |
-| No offensive behaviour | TrapAI cannot start, stop or block programs | By import rule |
+| No offensive behaviour | TrapAI cannot start, stop or block other programs. On Windows a watchdog can close TrapAI itself, and nothing else. | Yes |
 | Evidence integrity | HMAC chain, head record, recorded purges | Yes |
 | Node authentication | Signed requests, 5-minute window, no nonce reuse | Yes |
 | Authorisation | Three roles, checked per route | Yes |

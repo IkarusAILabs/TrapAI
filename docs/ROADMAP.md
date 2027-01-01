@@ -35,7 +35,7 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 | Risk or decision | Effect | Plan |
 |---|---|---|
 | Windows sensor is only tested on Windows Server | It may behave differently on desktops | Item 1 |
-| A frozen TrapAI on Windows blocks programs that open decoys | A backup or scan could hang | A small watchdog that closes it |
+| The Windows watchdog stops monitoring when it closes a frozen TrapAI | A gap until someone starts it again | Restart by itself, with start at login (item 4) |
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |
 | Agents may learn to recognise decoys | Lower detection | Measure it (item 3) |
 | Weights are not calibrated | Wrong priorities | Calibrate with item 3 |
