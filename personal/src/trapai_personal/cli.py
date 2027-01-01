@@ -21,7 +21,7 @@ from trapai_core.sensors import WatchError, best_sensor
 from . import background, discovery, render
 from .config import ConfigError, Home
 from .helper import start_helper
-from .notify import can_notify, send_desktop
+from .notify import can_notify, send_desktop, watching_icon
 from .service import AlreadyRunningError, Monitor, Workspace
 
 DISCLOSURE = """\
@@ -143,13 +143,14 @@ def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
         say(f"Watching {len(active)} decoy(s). Press Ctrl+C to stop.")
         _say_sensor(monitor.sensor.capabilities)
         try:
-            while not stopping and not background.stop_requested(home):
-                for warning in monitor.warnings[reported:]:
-                    say(f"Warning: {warning}")
-                    if args.restarted and workspace.config.notifications:
-                        send_desktop("TrapAI warning", render.clean(warning))
-                reported = len(monitor.warnings)
-                monitor.step(0.5)
+            with watching_icon(workspace.config.notifications):
+                while not stopping and not background.stop_requested(home):
+                    for warning in monitor.warnings[reported:]:
+                        say(f"Warning: {warning}")
+                        if args.restarted and workspace.config.notifications:
+                            send_desktop("TrapAI warning", render.clean(warning))
+                    reported = len(monitor.warnings)
+                    monitor.step(0.5)
         finally:
             monitor.stop()
         say("Monitoring stopped.")

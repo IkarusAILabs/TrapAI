@@ -7,7 +7,8 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 from trapai_core.correlation import Assessment, Level
 from trapai_core.models import Event
@@ -18,12 +19,21 @@ _QUIET_SECONDS = 600
 
 
 def can_notify() -> bool:
+    if sys.platform == "win32":
+        from .windows_tray import taskbar_exists
+
+        return taskbar_exists()
     return sys.platform == "darwin" or (
         sys.platform.startswith("linux") and shutil.which("notify-send") is not None)
 
 
 def send_desktop(title: str, body: str) -> bool:
     """Arguments are passed as data, never through a shell or as script text."""
+    if sys.platform == "win32":
+        from .windows_tray import open_tray
+
+        tray = open_tray()
+        return tray is not None and tray.send(title, body)
     if sys.platform.startswith("linux") and shutil.which("notify-send"):
         command = ["notify-send", "--app-name=TrapAI", "--", title, html.escape(body)]
     elif sys.platform == "darwin":
@@ -31,11 +41,26 @@ def send_desktop(title: str, body: str) -> bool:
                   "with title (item 1 of argv)\nend run")
         command = ["osascript", "-e", script, title, body]
     else:
-        return False  # Windows toasts are not implemented yet
+        return False
     try:
         return subprocess.run(command, capture_output=True, timeout=5).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+@contextmanager
+def watching_icon(wanted: bool) -> Iterator[None]:
+    """On Windows, show TrapAI's icon while it is watching."""
+    if sys.platform != "win32" or not wanted:
+        yield
+        return
+    from .windows_tray import close_tray, open_tray
+
+    open_tray()
+    try:
+        yield
+    finally:
+        close_tray()
 
 
 class Notifier:
@@ -66,5 +91,5 @@ class Notifier:
             return False
         self._last[key] = (now, rank)
         if self._desktop:
-            self._send("TrapAI alert", clean(headline(event)))
+            self._send("TrapAI alert", f"{clean(headline(event))}\nDetails: trapai alerts")
         return True
