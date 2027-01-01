@@ -39,5 +39,4 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |
 | Agents may learn to recognise decoys | Lower detection | Measure it (item 3) |
 | Weights are not calibrated | Wrong priorities | Calibrate with item 3 |
-| Licence (D-12) | Blocks publishing | Owner decides |
 | Same-user tampering with Personal | Evidence can be destroyed | Privileged service, designed with item 2 |
