@@ -36,14 +36,14 @@ class McpServer:
 
 
 def running_agents() -> list[RunningAgent]:
-    """Top-most recognised processes of this user. Linux only for now."""
+    """Top-most recognised processes of this user. Not available on macOS yet."""
     if not processes.SUPPORTED:
         return []
     found: dict[int, str] = {}
     refs = {}
     for pid in processes.pids():
         ref = processes.inspect(pid)
-        if ref is None or ref.uid != os.getuid():
+        if ref is None or not processes.is_mine(ref):
             continue
         refs[pid] = ref
         for signature in DEFAULT_CATALOG:

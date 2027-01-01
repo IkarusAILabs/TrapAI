@@ -4,10 +4,10 @@
 
 | Capability | How | Permission | Collected | Limits |
 |---|---|---|---|---|
-| Decoy files | Lease and inotify, or polling | Ordinary user | Time, action, program name, path, script path, parent programs | Only files TrapAI created. Listing a folder is not seen. |
+| Decoy files | Linux: lease and inotify. Windows: opportunistic lock. Otherwise: polling | Ordinary user | Time, action, program name, path, script path, parent programs | Only files TrapAI created. Listing a folder is not seen. To find the program, TrapAI looks briefly at all running programs and stores only the ones it reports. |
 | Decoy API | Local web server | Ordinary user | Method, path, parameter names, body size, user agent, whether a decoy credential was used | Loopback only by default |
 | Decoy MCP server | Started by the AI application | User adds it to the configuration | Tool name, argument names and types, self-reported client | Only agents configured with it |
-| Agent discovery | Process list, known configuration files | Ordinary user | Shown on screen, not stored: agent names, server names | Known names only. Process list is Linux only. |
+| Agent discovery | Process list, known configuration files | Ordinary user | Shown on screen, not stored: agent names, server names | Known names only. No process list on macOS. |
 
 **Never collected:** command lines, environment variables, file contents, argument values, query values, request bodies, unknown credentials, prompts or model reasoning.
 
@@ -20,7 +20,7 @@
 | Decoys separate from real resources | Generated content only; never overwrites; removes only its own unchanged files | Yes |
 | No real credentials | Invented `tk_` format; `.invalid` and `.example` domains; only a hash is kept | Yes |
 | No outgoing access from decoys | Core has no outgoing network code. **Not** enforced by the operating system. | By import rule |
-| No offensive behaviour | TrapAI cannot start, stop or block programs | By import rule |
+| No offensive behaviour | TrapAI cannot start, stop or block other programs. On Windows a watchdog can close TrapAI itself, and nothing else. | Yes |
 | Evidence integrity | HMAC chain, head record, recorded purges | Yes |
 | Node authentication | Signed requests, 5-minute window, no nonce reuse | Yes |
 | Authorisation | Three roles, checked per route | Yes |

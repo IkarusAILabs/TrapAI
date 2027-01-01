@@ -1,22 +1,14 @@
-"""Read-only process inspection through Linux procfs.
-
-Collected: pid, start time, process name, executable path, and, for script
-interpreters, the path of the script. Command lines and environments are never
-stored, because agent command lines can contain prompts and secrets.
-"""
+"""Process inspection through Linux procfs."""
 
 from __future__ import annotations
 
 import os
-import re
-import sys
 from collections.abc import Iterator
 
-from .models import ProcessRef
+from ..models import ProcessRef
+from .common import MAX_ANCESTORS, is_interpreter, script_from
 
-SUPPORTED = sys.platform.startswith("linux") and os.path.isdir("/proc/self")
-_INTERPRETER = re.compile(r"(python|pypy|node|nodejs|bun|deno|ruby|perl|bash|dash|sh|zsh)[\d.]*")
-MAX_ANCESTORS = 16
+SUPPORTED = os.path.isdir("/proc/self")
 
 
 def _read(path: str, limit: int = 65536) -> bytes:
@@ -39,22 +31,14 @@ def _stat(pid: int) -> tuple[str, int, str]:
 
 
 def _script(pid: int, exe: str, name: str) -> str:
-    if not (_INTERPRETER.fullmatch(os.path.basename(exe)) or _INTERPRETER.fullmatch(name)):
+    if not (is_interpreter(exe) or is_interpreter(name)):
         return ""
     argv = _read(f"/proc/{pid}/cmdline").decode("utf-8", "replace").split("\0")
-    for index, argument in enumerate(argv[1:], start=1):
-        if argument == "-m" and index + 1 < len(argv):
-            module = argv[index + 1]
-            return f"-m {module}" if re.fullmatch(r"[\w.]{1,128}", module) else ""
-        if argument in ("-c", "-e", "--eval", "-"):
-            return ""  # inline code: do not record it
-        if argument and not argument.startswith("-"):
-            try:
-                path = os.path.normpath(os.path.join(os.readlink(f"/proc/{pid}/cwd"), argument))
-            except OSError:
-                return ""
-            return path[:1024] if os.path.isfile(path) else ""
-    return ""
+    return script_from(argv, os.readlink(f"/proc/{pid}/cwd"))
+
+
+def is_mine(process: ProcessRef) -> bool:
+    return process.uid == os.getuid()
 
 
 def inspect(pid: int) -> ProcessRef | None:
@@ -92,27 +76,32 @@ def ancestors(pid: int) -> tuple[ProcessRef, ...]:
     return tuple(found)
 
 
-def lease_waiters() -> set[tuple[int, int]]:
-    """Threads (pid, tid) that the kernel has paused on a file lease.
+def lease_breakers(inode: int) -> set[int]:
+    """Programs the kernel has paused because they are opening this file.
 
-    Only processes of the same user are visible without privileges.
+    ``/proc/locks`` lists each waiting program directly below the lease it waits for::
+
+        7: LEASE  BREAKING  READ 84337 00:14:883613 0 EOF
+        7: -> LEASE  BREAKER   READ 84338 <none>:0 0 EOF
+
+    Only leases held by this process count, so another program's lease, or a second
+    TrapAI, can never be confused with ours.
     """
-    found: set[tuple[int, int]] = set()
-    own = os.getpid()
-    for pid in pids():
-        if pid == own:
-            continue
-        try:
-            threads = os.listdir(f"/proc/{pid}/task")
-        except OSError:
-            continue
-        for tid in threads:
-            try:
-                if b"break_lease" in _read(f"/proc/{pid}/task/{tid}/wchan", 128):
-                    found.add((pid, int(tid)))
-            except OSError:
-                continue
-    return found
+    found: dict[str, set[int]] = {}  # by device and inode, as the kernel writes them
+    own, lease = str(os.getpid()), ""
+    for line in _read("/proc/locks", 4 << 20).decode("ascii", "replace").splitlines():
+        fields = line.split()
+        if "->" in fields:
+            pid = fields[5] if len(fields) > 5 else ""
+            if lease and fields[3] == "BREAKER" and pid.isdigit() and pid != "0":
+                found.setdefault(lease, set()).add(int(pid))
+        else:
+            ours = (len(fields) > 5 and fields[1] == "LEASE" and fields[4] == own
+                    and fields[5].rsplit(":", 1)[-1] == str(inode))
+            lease = fields[5] if ours else ""
+    # Some filesystems show another device number here than stat() does, so it cannot be
+    # compared. If two drives have the same inode number, do not guess.
+    return next(iter(found.values())) if len(found) == 1 else set()
 
 
 def file_holders(device: int, inode: int) -> set[int]:

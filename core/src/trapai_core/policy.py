@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from .models import Event, Interaction, ProcessRef
+from .processes.common import base_name
 
 
 class PolicyResult(StrEnum):
@@ -63,7 +64,7 @@ class AgentPolicy:
             return False
         return any(
             process.name in self.match_names
-            or (process.script and os.path.basename(process.script) in self.match_scripts)
+            or (process.script and base_name(process.script) in self.match_scripts)
             for process in (attribution.process, *attribution.ancestors)
         )
 
@@ -132,7 +133,9 @@ DEFAULT_BENIGN: tuple[BenignTool, ...] = (
 
 
 def system_owned(path: str) -> bool:
-    """True if only root could have put this executable there."""
+    """True if only root could have put this executable there. POSIX only."""
+    if os.name != "posix":
+        return False  # ownership says nothing here, so trust nothing
     try:
         for item in (path, os.path.dirname(path)):
             info = os.stat(item)

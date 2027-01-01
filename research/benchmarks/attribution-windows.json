@@ -1,0 +1,51 @@
+{
+  "system": "Windows-2025Server-10.0.26100-SP0",
+  "python": "3.13.17",
+  "results": {
+    "polling": "cannot detect opens here: file access times are not recorded",
+    "quiet": {
+      "short": {
+        "windows-oplock": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 90,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 13.4
+        }
+      },
+      "hold": {
+        "windows-oplock": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 90,
+          "only_listed_as_possible": 0,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 23.7
+        }
+      }
+    },
+    "busy": {
+      "short": {
+        "windows-oplock": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 69,
+          "only_listed_as_possible": 21,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 43.2
+        }
+      },
+      "hold": {
+        "windows-oplock": {
+          "runs": 90,
+          "detected": 90,
+          "named_correctly": 73,
+          "only_listed_as_possible": 17,
+          "named_wrongly": 0,
+          "median_ms_from_program_start_to_result": 47.2
+        }
+      }
+    }
+  }
+}

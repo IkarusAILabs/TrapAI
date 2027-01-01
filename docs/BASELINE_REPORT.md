@@ -5,5 +5,5 @@
 3. **Gaps.** Everything in the directive.
 4. **Approach.** One monorepo, four Python packages, standard library only. See [DECISION_LOG.md](DECISION_LOG.md).
 5. **Dependencies between workstreams.** Personal and Corporate depend only on core contracts. See [ROADMAP.md](ROADMAP.md).
-6. **First milestone.** Section 13 of the directive. Done on Linux, through both products: `scripts/demo.py`.
+6. **First milestone.** Section 13 of the directive. Done on Linux and Windows, through both products: `scripts/demo.py`.
 7. **Risks.** Listed in [ROADMAP.md](ROADMAP.md#risks-and-open-decisions).

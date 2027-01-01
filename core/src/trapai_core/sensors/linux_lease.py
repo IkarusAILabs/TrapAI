@@ -4,11 +4,10 @@ How it works
 ------------
 TrapAI holds a *write lease* (``fcntl(F_SETLEASE)``) on each decoy. When any
 process opens the file, the kernel pauses that ``open()`` and signals TrapAI.
-While the opener is paused it cannot exit, so there is time to find it: its
-kernel wait channel is ``__break_lease``. TrapAI then releases the lease and
-checks which paused threads resumed. Those are the openers. This works even for
-a ``cat`` that lives for a millisecond, which ordinary monitoring (inotify plus
-a scan of ``/proc``) usually misses.
+While the opener is paused it cannot exit, and ``/proc/locks`` names it as the
+program waiting for this very lease. TrapAI notes it and releases the lease.
+This works even for a ``cat`` that lives for a millisecond, which ordinary
+monitoring (inotify plus a scan of ``/proc``) usually misses.
 
 inotify runs alongside. It confirms that the open completed, reports changes,
 and covers the time in which the lease cannot be held because a reader still
@@ -36,7 +35,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .. import processes
 from ..models import (
     Attribution,
     AttributionStatus,
@@ -44,9 +42,9 @@ from ..models import (
     DecoyType,
     Interaction,
     Observation,
-    ProcessRef,
     utc_now,
 )
+from ..processes import linux as processes
 from .base import SensorCapabilities, WatchError
 
 fcntl: Any = _fcntl_module
@@ -57,13 +55,12 @@ _IN_DELETE_SELF, _IN_Q_OVERFLOW, _IN_IGNORED = 0x400, 0x4000, 0x8000
 _MASK = _IN_MODIFY | _IN_ATTRIB | _IN_OPEN | _IN_MOVE_SELF | _IN_DELETE_SELF
 
 _FIND_TIMEOUT = 0.25  # longest time an opener is held while being identified
-_RESUME_TIMEOUT = 0.1
+_LINGER = 0.01  # wait for others that open the decoy at the same time
 _CONFIRM_TIMEOUT = 1.0
 _REARM_INTERVAL = 0.02
 
 _METHOD = "file-lease"
-_UNSEEN = ("The program could not be identified. It may belong to another user, "
-           "or it stopped before it could be examined.")
+_UNSEEN = "The program could not be identified. It stopped before it could be examined."
 
 
 @dataclass
@@ -91,7 +88,7 @@ class LeaseSensor:
     capabilities = SensorCapabilities(
         "linux-lease", detects_open=True, detects_change=True, attributes_process=True,
         limitations=(
-            "Programs run by other users are detected but cannot be named.",
+            "For programs run by other users, the name is known but not the location.",
             "While one program keeps a decoy open, others that open it are detected, "
             "but may not be named, and a burst of opens may be counted as fewer.",
             "Listing a folder or reading file metadata is not detected.",
@@ -289,40 +286,27 @@ class LeaseSensor:
     def _identify(self, item: _Watched) -> None:
         """The lease is being broken: name whoever is paused, then let them go."""
         stamp, begin = utc_now(), time.monotonic()
-        waiting: dict[tuple[int, int], tuple[ProcessRef, tuple[ProcessRef, ...]]] = {}
-        # The signal can arrive just before the opener goes to sleep, so retry.
-        while not waiting and time.monotonic() - begin < _FIND_TIMEOUT:
-            for pid, tid in processes.lease_waiters():
-                process = processes.inspect(pid)
-                if process:
-                    waiting[pid, tid] = (process, processes.ancestors(pid))
-            if not waiting:
-                time.sleep(0.001)
+        # The signal can arrive just before the opener is listed, so retry.
+        while not (found := processes.lease_breakers(item.inode)):
+            if time.monotonic() - begin > _FIND_TIMEOUT:
+                break
+            time.sleep(0.001)
+        if found:  # several programs may open it at once: give the others a moment
+            time.sleep(_LINGER)
+            found |= processes.lease_breakers(item.inode)
+        openers = {pid: (ref, processes.ancestors(pid)) for pid in sorted(found)
+                   if (ref := processes.inspect(pid))}
         self._lease(item, fcntl.F_SETLEASE, fcntl.F_UNLCK)
         item.armed = False
         released = time.monotonic()
-        resumed: set[tuple[int, int]] = set()
-        # Someone else's lease could pause other threads. Ours are those that resume.
-        while waiting and not resumed and time.monotonic() - released < _RESUME_TIMEOUT:
-            resumed = set(waiting) - processes.lease_waiters()
-            if not resumed:
-                time.sleep(0.001)
-        if resumed:
-            held = round((released - begin) * 1000, 1)
-            for key in sorted(resumed):
-                process, parents = waiting[key]
-                item.pending.append(_Opener(Attribution(
-                    AttributionStatus.ATTRIBUTED, _METHOD,
-                    "The kernel paused this program when it opened the decoy, and it resumed "
-                    f"when TrapAI let it continue ({held} ms later).",
-                    Confidence.HIGH, process, parents), released, stamp))
-        elif waiting:
+        held = round((released - begin) * 1000, 1)
+        for process, parents in openers.values():
             item.pending.append(_Opener(Attribution(
-                AttributionStatus.AMBIGUOUS, _METHOD,
-                "Several programs were waiting for a file and it is not clear which one "
-                "opened the decoy.", Confidence.LOW,
-                candidates=tuple(p for p, _ in waiting.values())[:16]), released, stamp))
-        else:
+                AttributionStatus.ATTRIBUTED, _METHOD,
+                "The kernel paused this program when it opened the decoy, and named it as the "
+                f"one waiting. TrapAI let it continue after {held} ms.",
+                Confidence.HIGH, process, parents), released, stamp))
+        if not openers:
             item.pending.append(
                 _Opener(Attribution.unknown(_UNSEEN, _METHOD), released, stamp))
 

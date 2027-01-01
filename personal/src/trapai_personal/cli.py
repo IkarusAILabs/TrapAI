@@ -20,6 +20,7 @@ from trapai_core.sensors import WatchError, best_sensor
 
 from . import discovery, render
 from .config import ConfigError, Home
+from .helper import start_helper
 from .service import AlreadyRunningError, Monitor, Workspace
 
 DISCLOSURE = """\
@@ -130,8 +131,9 @@ def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
 
     try:
         monitor = Monitor(workspace, show)
-        signal.signal(signal.SIGTERM, on_signal)
-        signal.signal(signal.SIGINT, on_signal)
+        for name in ("SIGTERM", "SIGINT", "SIGBREAK"):  # SIGBREAK: Windows only
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), on_signal)
         monitor.start()
         reported = 0
         active = workspace.decoys.active()
@@ -166,7 +168,7 @@ def cmd_status(args: argparse.Namespace, home: Home) -> int:
     config = home.load()
     say(DISCLOSURE.format(home=home.directory, days=config.retention_days))
     say("On this computer")
-    sensor = best_sensor(home.directory)
+    sensor = best_sensor(home.directory, start_helper)
     _say_sensor(sensor.capabilities)
     sensor.close()
     return 0

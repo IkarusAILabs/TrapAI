@@ -4,7 +4,7 @@
 
 A controlled test program opens a decoy document. TrapAI must detect it, name
 the program, store evidence and explain it. Uses temporary folders only, and
-exits with an error if any step fails. Needs Linux file leases.
+exits with an error if any step fails. Needs Linux or Windows.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+WINDOWS = sys.platform == "win32"
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ["core/src", "personal/src", "corporate/src", "integrations/safeai/src"]
 ENV = os.environ | {"PYTHONPATH": os.pathsep.join(str(ROOT / s) for s in SOURCES),
@@ -35,12 +37,14 @@ def run(module: str, *args: object, stdin: str | None = None) -> str:
 
 
 def start(module: str, *args: object) -> subprocess.Popen[str]:
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0
     return subprocess.Popen([sys.executable, "-m", module, *map(str, args)], env=ENV,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            creationflags=flags)
 
 
 def stop(process: subprocess.Popen[str]) -> str:
-    process.terminate()
+    process.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGTERM)
     return process.communicate(timeout=20)[0]
 
 

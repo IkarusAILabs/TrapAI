@@ -7,8 +7,8 @@ All decided 2027-01-01. All can be reversed unless noted.
 | D-01 | Python 3.11+, standard library only | Matches SafeAI and HaltAI; small attack surface; easy to audit | Encryption at rest or a desktop UI needs a library |
 | D-02 | Monorepo with four packages | Separate builds and releases, one set of contracts | Teams or release cycles really diverge |
 | D-03 | Python package folders, not the directive's hyphenated ones | `deception-engine` cannot be imported in Python | Never |
-| D-04 | File leases for attribution on Linux | Named 200 of 200 short-lived readers without root, against 0 of 200 | A privileged sensor exists |
-| D-05 | Weaker sensor on macOS and Windows, clearly labelled | Honest limits are better than invented attribution | P2 |
+| D-04 | File leases for attribution on Linux, with names from `/proc/locks` | Named every short-lived reader in the benchmark without root; inotify named none. The first version guessed from timing and named wrong programs when two monitors ran. | A privileged sensor exists |
+| D-05 | Weaker sensor on macOS, clearly labelled | Honest limits are better than invented attribution | P2 |
 | D-06 | Invented credential format | Vendor formats could trigger secret scanners or match real accounts. Cost: a little less tempting. | Research shows agents ignore it |
 | D-07 | One evidence database and key per tenant | A query mistake cannot leak across tenants | Thousands of tenants |
 | D-08 | HMAC chain over payload hashes | Content can be deleted on request while history stays verifiable | External anchoring is added |
@@ -17,3 +17,6 @@ All decided 2027-01-01. All can be reversed unless noted.
 | D-11 | SafeAI adapter reads JSON and does not import SafeAI | Keeps SafeAI optional | Never |
 | D-12 | **Open:** licence | Sister projects are Apache-2.0, but TrapAI is meant to be commercial. Uploading to PyPI is blocked until decided. | Owner decides |
 | D-13 | Refuse links by checking first on Windows | Windows has no atomic "do not follow links" flag in Python. A tiny race remains. | A native Windows helper exists |
+| D-14 | Opportunistic locks for attribution on Windows | Works without administrator rights, unlike ETW and auditing. Cost: undocumented process calls, and no time limit if TrapAI is frozen. | A signed, privileged service exists |
+| D-15 | On Windows, list candidates when more than one fits | Windows does not say who waits for the lock. A wrong name is worse than no name. | Windows offers a way to ask |
+| D-16 | The watchdog closes a frozen TrapAI instead of only freeing its locks | Closing is certain to release them. Freeing locks inside a frozen program could corrupt it if it recovers. Cost: monitoring stops until it is started again. | TrapAI runs as a service that restarts by itself |

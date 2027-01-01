@@ -8,17 +8,24 @@ Question: when a program opens a decoy, can an unprivileged monitor say which pr
 python3 research/benchmarks/attribution.py
 ```
 
-Result on 2027-01-01 (Linux 6.6, btrfs, Python 3.13, 200 runs each; raw data in `benchmarks/attribution-result.json`):
+Results on 2027-01-01. Each cell is programs named correctly out of opens. Every method noticed every open in this table.
 
-| Method | Detected | Named correctly: `cat` (closes at once) | Named correctly: open for 50 ms | Named wrongly |
-|---|---|---|---|---|
-| TrapAI lease sensor | 400/400 | **200/200** | 200/200 | 0 |
-| inotify + `/proc` (conventional) | 400/400 | **0/200** | 200/200 | 0 |
-| TrapAI polling fallback | 400/400 | 0/200 | 0/200 | 0 |
+| Method | Quiet: closes at once | Quiet: open for 50 ms | Busy: closes at once | Busy: open for 50 ms | Named wrongly |
+|---|---|---|---|---|---|
+| TrapAI on Linux (lease) | **90/90** | 90/90 | **90/90** | 90/90 | 0 |
+| TrapAI on Windows (oplock) | **90/90** | 90/90 | **69/90** | 73/90 | 0 |
+| inotify + `/proc` (conventional, Linux) | **0/30** | 30/30 | **0/30** | 30/30 | 0 |
+| TrapAI polling fallback (Linux) | 0/30 | 0/30 | 0/30 | 0/30 | 0 |
+
+*Busy* means that a second monitor and its own reader act at the same moment, while another program opens files without pause. In the 38 busy runs on Windows without a name, the right program was always in the list of possible ones. The polling fallback could not be measured on Windows: it does not notice opens there, because file access times are not recorded.
+
+Systems: Linux 6.6 with Python 3.13, and Windows Server 2025 (GitHub runner) with Python 3.13. Raw data: `benchmarks/attribution-linux.json` and `benchmarks/attribution-windows.json`.
+
+**Correction.** An earlier version of this page reported no wrong names on Linux. That test ran one monitor on a quiet system. With two monitors, that version named a wrong program in 19 of 142 events. It now takes the name from the kernel's lock table, and the same test gives 0 wrong in 200.
 
 What it does not show:
 
-- One machine, one reader at a time. In a separate burst test (60 simultaneous opens of 3 files) TrapAI recorded 33 events and named the program in 24. Bursts are detected but undercounted. No event named a wrong program.
+- One machine per system. In a separate burst test on Linux (60 simultaneous opens of 3 files, 5 times) TrapAI recorded 49 to 52 events and named 48 to 50 programs, none wrongly. Bursts are detected but undercounted. Bursts were not measured on Windows.
 - It does not include privileged tools (auditd, fanotify as root, eBPF, EDR), which can name readers too. The advantage is over other *unprivileged* methods.
 - It says nothing about detecting malicious intent, or whether agents recognise decoys.
 
