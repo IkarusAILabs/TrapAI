@@ -190,11 +190,11 @@ def cmd_autostart(args: argparse.Namespace, home: Home) -> int:
         return 0
     say("TrapAI will start each time you sign in, without a window, and watch your decoys.\n"
         "To turn this off: trapai autostart off")
-    _say_silent_alerts()
     if not _confirm("Start TrapAI at login?", args.yes):
         return 1
     background.enable_at_login(home)
     say("TrapAI starts at your next login. To start it now: trapai start")
+    _say_silent_alerts()  # after the answer: on Windows, looking stores TrapAI's name
     return 0
 
 
