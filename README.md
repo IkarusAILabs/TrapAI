@@ -7,7 +7,7 @@ One shared core, two products:
 - **TrapAI Personal**: *Know when your AI crosses the line.* Local only, no account, no server.
 - **TrapAI Corporate**: *Deception, behavioural intelligence and evidence for enterprise AI security.* Sensor nodes and a central control plane.
 
-**Status: early (0.1.0).** The first milestone works on Linux and Windows through both products. Windows is tested on Windows Server only, not yet on a Windows 10 or 11 desktop. On macOS, TrapAI runs but cannot name the program. Run `trapai status` to see what your computer supports, and see [what works today](docs/ROADMAP.md).
+**Status: early (0.1.0).** The first milestone works on Linux and Windows through both products. Windows is tested in CI on Windows Server and Windows 11, not yet on an everyday PC. On macOS, TrapAI runs but cannot name the program. Run `trapai status` to see what your computer supports, and see [what works today](docs/ROADMAP.md).
 
 ## See it work
 

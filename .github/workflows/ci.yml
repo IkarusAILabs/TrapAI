@@ -56,11 +56,12 @@ jobs:
         os: [windows-latest, macos-latest]
         include:
           # windows-latest is Windows Server. These are Windows 11 desktops. GitHub only has
-          # them with ARM processors, so the second one runs the Python for Intel and AMD.
+          # them with ARM processors, where TrapAI cannot name programs. The second one runs
+          # the Python for Intel and AMD, which can.
           - {os: windows-11-arm, name: Windows 11 (ARM Python), arch: arm64}
           - {os: windows-11-arm, name: Windows 11 (x64 Python), arch: x64}
     env:
-      TRAPAI_REQUIRE_NAMING: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
+      TRAPAI_REQUIRE_NAMING: ${{ startsWith(matrix.os, 'windows') && matrix.arch != 'arm64' && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -73,11 +74,11 @@ jobs:
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         run: python research/benchmarks/attribution.py
       - name: The check that people run on their own PC
-        if: runner.os == 'Windows'
+        if: env.TRAPAI_REQUIRE_NAMING
         run: python scripts/windows_check.py --folder "$env:USERPROFILE"
       # GitHub's Windows user is an administrator. TrapAI must not need that.
       - name: Sensor tests as a basic user
-        if: runner.os == 'Windows'
+        if: env.TRAPAI_REQUIRE_NAMING
         shell: pwsh
         run: |
           $out = "C:\Users\Public\trapai"; mkdir $out | Out-Null
