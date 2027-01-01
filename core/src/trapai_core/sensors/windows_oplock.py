@@ -8,6 +8,11 @@ program cannot exit, so there is time to find it: one of its threads is waiting
 in the kernel inside ``NtCreateFile`` or ``NtOpenFile``. TrapAI then closes its
 handle, which lets the program continue, and checks which thread resumed.
 
+Several programs can open the decoy at nearly the same time, for example the user's
+program and Windows Search. All of them are paused, and all continue together. TrapAI
+then asks Windows which programs have the file open (``_users``), which also shows
+those that arrive before the lock can be taken again.
+
 Listing a folder or reading a file's size and dates does not trigger it.
 
 Changes and deletion are found by comparing file details, as the polling sensor
@@ -16,7 +21,8 @@ does, because Windows does not report those through the lock.
 Limits: Windows sets no time limit on the pause. If TrapAI crashes, the lock is
 gone at once. If TrapAI is *frozen*, a watchdog in a separate process closes it
 after about ten seconds (see ``windows_watchdog``). And while one program keeps the
-decoy open, the lock cannot be taken, so others are missed.
+decoy open, the lock cannot be taken. TrapAI then only looks now and then who has the
+file open, so a program that opens it very briefly can be missed.
 """
 
 from __future__ import annotations
@@ -25,10 +31,12 @@ import ctypes
 import os
 import queue
 import random
+import struct
 import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from ctypes import wintypes
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -71,6 +79,10 @@ _kernel32.DeviceIoControl.argtypes = [
     wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
     wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(_Overlapped)]
 
+_ntdll: Any = ctypes.WinDLL("ntdll")  # type: ignore[attr-defined]
+_ntdll.NtQueryInformationFile.argtypes = [
+    wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int]
+
 _INVALID = ctypes.c_void_p(-1).value
 _READ_ATTRIBUTES, _SHARE_ALL, _OPEN_EXISTING = 0x80, 7, 3
 _OVERLAPPED_IO, _OPEN_LINK_ITSELF = 0x40000000, 0x00200000
@@ -82,6 +94,9 @@ _RESUME_TIMEOUT = 0.1
 _SETTLE = 0.005
 _SPREAD = 0.04
 _REARM_INTERVAL = 0.02
+_SPIN = 0.003  # time for released programs to open the file before looking at threads
+_LOOK_INTERVAL = 0.002  # while someone else has the decoy open
+_LOOK_OFTEN = 1.0  # for this long; after that, every _REARM_INTERVAL
 _CHECK_INTERVAL = 0.5
 _FREEZE_LIMIT = 10  # missed heartbeats, about one per second
 _HELPER_RETRY = 60.0
@@ -103,21 +118,48 @@ class _Watched:
     handle: int | None = None
     lock: _Overlapped = field(default_factory=_Overlapped)
     gone: bool = False
+    known: set[int] = field(default_factory=set)  # reported since the lock was lost
+    unlocked_since: float = 0.0
 
 
-def _request(path: Path, event: int, lock: _Overlapped) -> int | None:
-    """Open the file and take the lock. None if someone else has the file open."""
+def _users(handle: int) -> set[int]:
+    """Programs that have this file open, other than TrapAI."""
+    buffer, status = ctypes.create_string_buffer(8 + 8 * 256), ctypes.create_string_buffer(16)
+    if _ntdll.NtQueryInformationFile(handle, status, buffer, len(buffer), 47):
+        return set()
+    count, = struct.unpack_from("<I", buffer.raw)
+    found = struct.unpack_from(f"<{min(count, 256)}Q", buffer.raw, 8)
+    return {pid for pid in found if pid > 4 and pid != os.getpid()}
+
+
+def _open(path: Path) -> int:
     handle = _kernel32.CreateFileW(
         str(path), _READ_ATTRIBUTES, _SHARE_ALL, None, _OPEN_EXISTING,
         _OVERLAPPED_IO | _OPEN_LINK_ITSELF, None)
     if handle in (None, _INVALID):
         code = _get_last_error()
         raise OSError(0, f"cannot open the file (Windows error {code})", str(path), code)
+    return int(handle)
+
+
+def _request(
+    path: Path, event: int, lock: _Overlapped, users: set[int] | None = None,
+) -> int | None:
+    """Open the file and take the lock. None if someone else has the file open.
+
+    ``users`` then receives the programs that have it open. Looking at a file's size or
+    dates also opens it for an instant, so only those still there a moment later count.
+    """
+    handle = _open(path)
     lock.Internal, lock.InternalHigh, lock.Offset, lock.hEvent = None, None, 0, event
     done = _kernel32.DeviceIoControl(
         handle, _REQUEST_BATCH_OPLOCK, None, 0, None, 0, None, ctypes.byref(lock))
     if not done and _get_last_error() == _IO_PENDING:
-        return int(handle)
+        return handle
+    if users is not None:
+        first = _users(handle)
+        if first:
+            users |= first & _users(handle)
     _kernel32.CloseHandle(handle)
     return None
 
@@ -126,7 +168,7 @@ class OplockSensor:
     capabilities = SensorCapabilities(
         "windows-oplock", detects_open=True, detects_change=True, attributes_process=True,
         limitations=(
-            "While one program keeps a decoy open, others that open it are NOT noticed.",
+            "While one program keeps a decoy open, others that open it very briefly can be missed.",
             "Programs run by other users may only be listed as possible.",
             "If several programs open files at the same instant, they may be listed as "
             "possible instead of one being named.",
@@ -285,11 +327,16 @@ class OplockSensor:
         granted = False
         for item in self._items.values():
             if item.handle is None and not item.gone:
-                granted = self._arm(item) or granted
+                self._report_users(item, self._arm(item))
+                granted = granted or item.handle is not None
         if granted:
             return  # the request cleared the event: look at every lock again first
-        unarmed = any(i.handle is None and not i.gone for i in self._items.values())
-        wait = _REARM_INTERVAL if unarmed else _CHECK_INTERVAL
+        unlocked = [i.unlocked_since for i in self._items.values()
+                    if i.handle is None and not i.gone]
+        if unlocked and time.monotonic() - max(unlocked) < _LOOK_OFTEN:
+            time.sleep(_LOOK_INTERVAL)  # waiting for the event would take 15 ms
+            return
+        wait = _REARM_INTERVAL if unlocked else _CHECK_INTERVAL
         _kernel32.WaitForSingleObject(self._event, int(wait * 1000))
 
     def _run_commands(self) -> None:
@@ -335,26 +382,32 @@ class OplockSensor:
             _release(item.handle, item.lock)
             item.handle = None
 
-    def _arm(self, item: _Watched) -> bool:
-        """True if the lock was granted."""
+    def _arm(self, item: _Watched) -> set[int]:
+        """Take the lock. If that is not possible, returns who has the decoy open."""
+        users: set[int] = set()
         try:
-            item.handle = _request(item.path, self._event, item.lock)
+            item.handle = _request(item.path, self._event, item.lock, users)
         except OSError:
             self._check_change(item)  # probably deleted or moved
-        return item.handle is not None
+        if item.handle is not None:
+            item.known.clear()
+        return users
+
+    def _report_users(self, item: _Watched, users: set[int]) -> None:
+        """Report programs that opened the decoy while it could not be locked."""
+        new = users - item.known
+        if new:
+            seen = processes.snapshot()
+            for pid in sorted(new & seen.keys()):
+                self._emit(item, Interaction.OPENED, "open", self._using(seen[pid], seen))
+            item.known |= new
 
     def _identify(self, item: _Watched) -> None:
         """Someone is paused on this decoy: name them, then let them go."""
         stamp, begin = utc_now(), time.monotonic()
         while True:
             seen = processes.snapshot()
-            waiting = processes.kernel_waiters(seen)
-            # Ordinary opens also wait in the kernel, but only for an instant. Whoever
-            # is paused by this lock is still there a moment later.
-            time.sleep(0.001)
-            now = processes.snapshot()
-            waiting = [w for w in waiting if processes.still_waiting(w, now)]
-            opening = [w for w in waiting if w.opening]
+            opening, waiting = self._paused(seen)
             if opening or time.monotonic() - begin > _FIND_TIMEOUT:
                 break
         described = {w: self._describe(w, seen) for w in opening}
@@ -363,24 +416,93 @@ class OplockSensor:
             # unpredictable wait keeps both from doing so at once, so that only the
             # program paused by this lock continues when this lock is released.
             time.sleep(random.uniform(0, _SPREAD))
+        if opening:  # others may have opened it since, and will continue together with it
             now = processes.snapshot()
-            opening = [w for w in opening if processes.still_waiting(w, now)]
+            late = [w for w in self._paused(now)[0] if w not in described]
+            described |= {w: self._describe(w, now) for w in late}
+            seen = {**now, **seen}
+            opening = [w for w in opening if processes.still_waiting(w, now)] + late
         candidates = opening or [w for w in waiting if w.opening is None]
-        self._let_go(item)
-        released = time.monotonic()
-        resumed: list[processes.Waiter] = []
-        while candidates and not resumed and time.monotonic() - released < _RESUME_TIMEOUT:
-            now = processes.snapshot()
-            resumed = [w for w in candidates if not processes.still_waiting(w, now)]
-            if not resumed:
-                time.sleep(0.001)
-        if resumed and len(resumed) < len(opening):  # another can resume a moment later
-            time.sleep(_SETTLE)
-            now = processes.snapshot()
-            resumed = [w for w in opening if not processes.still_waiting(w, now)]
+        sightings, resumed, released = self._release_and_look(item, candidates)
         held = round((released - begin) * 1000, 1)
-        self._emit(item, Interaction.OPENED, "open",
-                   self._explain(opening, resumed, described, seen, held), stamp)
+        # Paused when the lock was hit, and then it had this very file open.
+        sure = {w.pid: w for w in candidates if w.pid in sightings}
+        rest = [w for w in resumed if w.pid not in sure]
+        for waiter in sure.values():
+            who, above = described.get(waiter) or self._describe(waiter, seen)
+            self._emit(item, Interaction.OPENED, "open", Attribution(
+                AttributionStatus.ATTRIBUTED, _METHOD,
+                "Windows paused this program while it was opening a file, and listed it as "
+                f"having the decoy open when TrapAI released it after {held} ms."
+                + (" Other programs that continued at that moment may have opened it too."
+                   if rest and opening else ""),
+                Confidence.HIGH, who, above, tuple(
+                    processes.describe(seen[pid]) for pid in sorted({w.pid for w in rest})
+                )[:16] if opening else ()), stamp)
+        # A single sighting can be a program that only looked at the file's details.
+        others = {pid for pid, count in sightings.items() if count > 1} - sure.keys()
+        if not sure and (opening or not others):
+            self._emit(item, Interaction.OPENED, "open",
+                       self._explain(opening, resumed, described, seen, held), stamp)
+        item.known = {w.pid for w in resumed} | sure.keys()
+        self._report_users(item, others)
+
+    def _release_and_look(
+        self, item: _Watched, candidates: list[processes.Waiter],
+    ) -> tuple[Counter[int], list[processes.Waiter], float]:
+        """Let everyone continue. Who then has the file open, and which threads resumed?
+
+        The lock must not be taken again before that: a program that is still on its way
+        would be paused and reported twice.
+        """
+        try:
+            probe = _open(item.path)  # does not disturb the lock or the programs
+        except OSError:
+            probe = None
+        self._let_go(item)
+        released = item.unlocked_since = time.monotonic()
+        sightings: Counter[int] = Counter()
+        resumed: list[processes.Waiter] = []
+        settled, pids = 0.0, {w.pid for w in candidates}
+        try:
+            while time.monotonic() - released < _RESUME_TIMEOUT:
+                spin = time.monotonic() + _SPIN
+                while probe and time.monotonic() < spin:
+                    sightings.update(_users(probe))
+                    if pids and pids <= sightings.keys():
+                        return sightings, candidates, released
+                    time.sleep(0)
+                now = processes.snapshot()
+                resumed = [w for w in candidates if not processes.still_waiting(w, now)]
+                if len(resumed) == len(candidates) or (settled and time.monotonic() > settled):
+                    break
+                if resumed and not settled:  # another can resume a moment later
+                    settled = time.monotonic() + _SETTLE
+            return sightings, resumed, released
+        finally:
+            if probe:
+                _kernel32.CloseHandle(probe)
+
+    @staticmethod
+    def _paused(
+        seen: dict[int, processes.Entry],
+    ) -> tuple[list[processes.Waiter], list[processes.Waiter]]:
+        """Threads that are opening a file and stay paused, and all that stay paused."""
+        waiting = processes.kernel_waiters(seen)
+        # Ordinary opens also wait in the kernel, but only for an instant. Whoever
+        # is paused by this lock is still there a moment later.
+        time.sleep(0.001)
+        now = processes.snapshot()
+        waiting = [w for w in waiting if processes.still_waiting(w, now)]
+        return [w for w in waiting if w.opening], waiting
+
+    @staticmethod
+    def _using(entry: processes.Entry, seen: dict[int, processes.Entry]) -> Attribution:
+        return Attribution(
+            AttributionStatus.ATTRIBUTED, _METHOD,
+            "Windows listed this program as having the decoy open while another program was "
+            "using it. In rare cases it only looked at the file's details.",
+            Confidence.MEDIUM, processes.describe(entry), processes.parents(entry, seen))
 
     @staticmethod
     def _describe(waiter: processes.Waiter, seen: dict[int, processes.Entry]) -> Any:
