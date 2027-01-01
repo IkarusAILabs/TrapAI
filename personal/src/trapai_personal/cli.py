@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import signal
 import socket
@@ -45,7 +46,11 @@ def _confirm(question: str, yes: bool) -> bool:
     if not sys.stdin.isatty():
         say("Nothing was changed. Add --yes to confirm.")
         return False
-    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:  # Windows reports the null device as a console
+        say("\nNothing was changed. Add --yes to confirm.")
+        return False
 
 
 def cmd_setup(args: argparse.Namespace, home: Home) -> int:
@@ -399,6 +404,9 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")  # old consoles cannot show every file name
     try:
         return int(args.run(args, Home(args.home)))
     except (ConfigError, DecoyError, WatchError, AlreadyRunningError,

@@ -10,6 +10,7 @@ from trapai_core.decoys.api import ApiDecoy
 from trapai_core.decoys.content import FILE_TYPES
 from trapai_core.decoys.mcp import McpDecoy
 from trapai_core.models import Attribution, DecoyType, Interaction
+from trapai_core.security import write_new
 
 
 @pytest.fixture
@@ -34,6 +35,14 @@ def test_never_overwrites_a_file_or_follows_a_link(manager, tmp_path):
         with pytest.raises(DecoyError):
             manager.deploy_file(DecoyType.DOCUMENT, tmp_path / name)
     assert (tmp_path / "real.md").read_text() == "mine"
+    assert not (tmp_path / "elsewhere").exists()
+
+
+def test_links_are_refused_without_help_from_the_system(monkeypatch, tmp_path):
+    monkeypatch.delattr("os.O_NOFOLLOW", raising=False)  # as on Windows
+    (tmp_path / "link").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(FileExistsError):
+        write_new(tmp_path / "link", b"x")
     assert not (tmp_path / "elsewhere").exists()
 
 

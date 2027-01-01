@@ -2,9 +2,9 @@
 
 | Milestone | Acceptance criteria | State |
 |---|---|---|
-| **C0 Foundation** | Schema, decoy and sensor contracts documented; boundaries enforced by tests; CI defined | Done. CI has not run yet: there is no remote repository. |
+| **C0 Foundation** | Schema, decoy and sensor contracts documented; boundaries enforced by tests; CI defined | Done. CI runs on Linux, Windows and macOS. |
 | **C1 Basic deception** | Document, credential and API decoys work; interactions become stored events; files are never overwritten | Done. Also canary files, database records and MCP. |
-| **C2 Attribution and correlation** | Program named with reason and confidence; sequences correlated; report produced | Done on Linux. macOS and Windows cannot name programs. |
+| **C2 Attribution and correlation** | Program named with reason and confidence; sequences correlated; report produced | Done on Linux. macOS and Windows cannot name programs, and Windows misses reads of decoy files. |
 | **C3 Advanced deception** | Fake MCP tools; stateful decoys; scenarios | In progress. MCP over stdio works. Stateful decoys and scenarios not started. |
 | **C4 Enterprise readiness** | Evidence integrity; policy interface; scalable ingestion; encryption at rest | In progress. The first two are done. |
 

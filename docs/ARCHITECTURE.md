@@ -44,9 +44,12 @@ If TrapAI crashes, the kernel drops the lease immediately. If it hangs, the kern
 |---|---|---|---|---|
 | Linux, local file system | Yes | Yes | Yes, same user | Tested |
 | Linux without lease support | If access times work | Yes | No | Fallback tested on Linux |
-| macOS, Windows | If access times work | Yes | No | Not run yet |
+| Windows | **No** on the test system, which does not record access times | Yes | No | Tested in CI (Windows Server) |
+| macOS | If access times work (not confirmed yet) | Yes | No | First CI run: 102 of 103 passed; the failure was in the test itself. Rerun pending. |
 
-To name programs on macOS and Windows, a privileged component is needed: Endpoint Security (needs an Apple entitlement) and ETW or object-access auditing (needs administrator rights). See milestone P2.
+The decoy API and decoy MCP server do not depend on the file sensor, so they detect use on every platform.
+
+For macOS and Windows, naming programs is known to work with a privileged component: Endpoint Security (needs an Apple entitlement) and ETW or object-access auditing (needs administrator rights). Windows also has opportunistic locks, which pause an opener much like a Linux lease and may not need administrator rights. That is untested here and is the next thing to try. See milestone P2.
 
 ## Sessions
 

@@ -12,6 +12,7 @@ from conftest import event, observation, process
 from trapai_core.correlation import Correlator, Level
 from trapai_core.models import DecoyType, Interaction
 from trapai_core.policy import PolicyEngine
+from trapai_core.sensors.polling import PollingSensor
 from trapai_personal import discovery, render
 from trapai_personal.cli import main
 from trapai_personal.config import Home
@@ -53,6 +54,27 @@ def test_milestone_decoy_to_alert(home, workspace, tmp_path, need_lease):
         assert part in text
     assert workspace.store.verify().ok
     assert workspace.store.get(item.event_id).payload == item.to_dict()
+
+
+def test_milestone_with_the_fallback_sensor(workspace, tmp_path):
+    """What Windows and macOS get: detected, recorded and explained, but not named."""
+    decoy = workspace.decoys.deploy_file(DecoyType.DOCUMENT, tmp_path / "plans.md")
+    sensor = PollingSensor(workspace.home.directory, 0.05)
+    seen = []
+    monitor = Monitor(workspace, lambda *x: seen.append(x), sensor)
+    monitor.start()
+    expected = [Interaction.CONTENT_READ] if sensor.capabilities.detects_open else []
+    for mode, action in (("r", "read()"), ("a", "write('more')")):
+        code = f"f=open(__import__('sys').argv[1], {mode!r}); f.{action}; f.close()"
+        subprocess.run([sys.executable, "-c", code, decoy.location], check=True)
+        monitor.step(1)
+    monitor.stop()
+    assert [x[0].interaction for x in seen] == [*expected, Interaction.MODIFIED]
+    for item, assessment, alerted in seen:
+        assert alerted and item.attribution.process is None
+        text = render.alert(item, assessment, decoy)
+        assert "An unknown program" in text and "Not known which program" in text
+    assert workspace.store.verify().ok
 
 
 def test_only_one_monitor_runs(workspace):
@@ -123,6 +145,17 @@ def test_terminal_escape_codes_in_names_are_neutralised():
     assert "\x1b" not in text and "\x07" not in text
 
 
+def test_names_a_console_cannot_show_do_not_stop_alerts(home, workspace):
+    shown = process(name="\u65e5\u672c-tool")
+    recorded, _, _ = workspace.record(observation(actor=shown))
+    done = subprocess.run(
+        [sys.executable, "-m", "trapai_personal.cli", "--home", str(home.directory), "show",
+         recorded.event_id], capture_output=True, timeout=20,
+        env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path), "PYTHONIOENCODING": "cp1252"})
+    assert done.returncode == 0, done.stderr
+    assert b"-tool" in done.stdout
+
+
 def test_discovery_reports_names_and_never_secrets(tmp_path):
     (tmp_path / ".cursor").mkdir()
     (tmp_path / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
@@ -137,6 +170,16 @@ def test_discovery_reports_names_and_never_secrets(tmp_path):
         ("OpenAI Codex CLI", "docs", "local")}
     assert unreadable == [str(tmp_path / ".claude.json")]
     assert "SECRET" not in repr(servers)
+
+
+def test_no_answer_means_no(tmp_path, monkeypatch):
+    class Console:  # a console that is closed without an answer
+        isatty = staticmethod(lambda: True)
+        readline = staticmethod(lambda *_: "")
+
+    monkeypatch.setattr("sys.stdin", Console())
+    assert main(["--home", str(tmp_path / "h"), "setup"]) == 1
+    assert not (tmp_path / "h").exists()
 
 
 def test_setup_needs_consent(tmp_path, capsys, monkeypatch):

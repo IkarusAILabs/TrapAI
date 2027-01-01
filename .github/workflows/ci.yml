@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   lint:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,6 +28,7 @@ jobs:
   # Each product has its own job, so one can fail or be released without the other.
   test:
     name: ${{ matrix.area }} (Python ${{ matrix.python }})
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -44,11 +46,10 @@ jobs:
       - run: pip install "pytest>=8,<10"
       - run: pytest tests/${{ matrix.area }}
 
-  # Not verified yet. Remove continue-on-error after the first green run (P0 exit).
   desktop:
-    name: ${{ matrix.os }} (experimental)
+    name: ${{ matrix.os }}
+    timeout-minutes: 10
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -59,9 +60,17 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install "pytest>=8,<10"
-      - run: pytest tests/core tests/personal
+      - run: pytest tests/core tests/personal -ra --durations=5
+      # Keeps a public record of what TrapAI can and cannot do on each system.
+      - name: Show what this system supports
+        shell: bash
+        run: |
+          pip install ./core ./personal
+          trapai --home "$RUNNER_TEMP/trapai" setup --yes > /dev/null
+          trapai --home "$RUNNER_TEMP/trapai" status
 
   build:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
