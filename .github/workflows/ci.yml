@@ -47,20 +47,26 @@ jobs:
       - run: pytest tests/${{ matrix.area }}
 
   desktop:
-    name: ${{ matrix.os }}
-    timeout-minutes: 10
+    name: ${{ matrix.name || matrix.os }}
+    timeout-minutes: 15
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
+        include:
+          # windows-latest is Windows Server. These are Windows 11 desktops. GitHub only has
+          # them with ARM processors, so the second one runs the Python for Intel and AMD.
+          - {os: windows-11-arm, name: Windows 11 (ARM Python), arch: arm64}
+          - {os: windows-11-arm, name: Windows 11 (x64 Python), arch: x64}
     env:
-      TRAPAI_REQUIRE_NAMING: ${{ matrix.os == 'windows-latest' && '1' || '' }}
+      TRAPAI_REQUIRE_NAMING: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+          architecture: ${{ matrix.arch }}
       - run: pip install "pytest>=8,<10"
       - run: pytest -ra --durations=5
       - name: Attribution benchmark (manual runs only)
