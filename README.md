@@ -54,4 +54,4 @@ python3 -m pytest
 
 ## Licence
 
-Not decided yet. Until a licence is added, the code is public to read but all rights are reserved.
+TrapAI is released under the [Apache 2.0 License](LICENSE), like its sister projects.
