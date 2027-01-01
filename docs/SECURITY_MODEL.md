@@ -11,7 +11,7 @@
 
 **Never collected:** command lines, environment variables, file contents, argument values, query values, request bodies, unknown credentials, prompts or model reasoning.
 
-**Stored:** in one private folder per user, or per tenant. **Sent:** Personal sends nothing. A Corporate node sends events only to its control plane.
+**Stored:** in one private folder per user, or per tenant. A notification names the program and the kind of decoy. Windows keeps it in its own list until the user removes it, and may show it on the lock screen. **Sent:** Personal sends nothing. A Corporate node sends events only to its control plane.
 
 ## Controls
 
@@ -20,7 +20,7 @@
 | Decoys separate from real resources | Generated content only; never overwrites; removes only its own unchanged files | Yes |
 | No real credentials | Invented `tk_` format; `.invalid` and `.example` domains; only a hash is kept | Yes |
 | No outgoing access from decoys | Core has no outgoing network code. **Not** enforced by the operating system. | By import rule |
-| No offensive behaviour | TrapAI cannot stop or block other programs. Personal starts only its own monitor, its watchdog and the system's notification tool. On Windows the watchdog can close TrapAI itself, and nothing else. | Yes |
+| No offensive behaviour | TrapAI cannot stop or block other programs. Personal starts only its own monitor, its watchdog and, on Linux and macOS, the system's notification tool. On Windows the watchdog can close TrapAI itself, and nothing else. | Yes |
 | Evidence integrity | HMAC chain, head record, recorded purges | Yes |
 | Node authentication | Signed requests, 5-minute window, no nonce reuse | Yes |
 | Authorisation | Three roles, checked per route | Yes |
