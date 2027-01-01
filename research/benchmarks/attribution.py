@@ -62,9 +62,10 @@ class SensorMethod:
         self.sensor = sensor
         sensor.watch("decoy", DecoyType.DOCUMENT, path)
 
-    def result(self, timeout: float) -> tuple[bool, set[int]]:
+    def result(self, timeout: float) -> tuple[bool, set[int], set[int]]:
         found = self.sensor.poll(timeout)
-        return bool(found), {o.attribution.process.pid for o in found if o.attribution.process}
+        named = {o.attribution.process.pid for o in found if o.attribution.process}
+        return bool(found), named, {c.pid for o in found for c in o.attribution.candidates}
 
     def close(self) -> None:
         self.sensor.close()
@@ -78,13 +79,13 @@ class InotifyMethod:
         info = path.stat()
         self.file = (info.st_dev, info.st_ino)
 
-    def result(self, timeout: float) -> tuple[bool, set[int]]:
+    def result(self, timeout: float) -> tuple[bool, set[int], set[int]]:
         if not select.select([self.fd], [], [], timeout)[0]:
-            return False, set()
+            return False, set(), set()
         os.read(self.fd, 65536)
         from trapai_core.processes.linux import file_holders
 
-        return True, file_holders(*self.file)
+        return True, file_holders(*self.file), set()
 
     def close(self) -> None:
         os.close(self.fd)
@@ -95,7 +96,7 @@ def measure(make, command: list[str], folder: Path, runs: int, busy: bool) -> di
     method = make(path)
     companion = SensorMethod(best_sensor(folder), other) if busy else None
     noise = subprocess.Popen([sys.executable, "-c", NOISE]) if busy else None
-    detected = correct = wrong = 0
+    detected = correct = listed = wrong = 0
     delays: list[float] = []
     time.sleep(0.3)
     try:
@@ -103,13 +104,14 @@ def measure(make, command: list[str], folder: Path, runs: int, busy: bool) -> di
             begin = time.monotonic()
             child = subprocess.Popen([*command, path], stdout=subprocess.DEVNULL)
             extra = subprocess.Popen([*command, other], stdout=subprocess.DEVNULL) if busy else None
-            seen, pids = method.result(2)
+            seen, pids, possible = method.result(2)
             delays.append((time.monotonic() - begin) * 1000)
             child.wait()
             if extra:
                 extra.wait()
             detected += seen
             correct += pids == {child.pid}
+            listed += not pids and child.pid in possible
             wrong += bool(pids - {child.pid})
             time.sleep(0.03)
     finally:
@@ -120,7 +122,8 @@ def measure(make, command: list[str], folder: Path, runs: int, busy: bool) -> di
             companion.close()
         method.close()
     return {
-        "runs": runs, "detected": detected, "named_correctly": correct, "named_wrongly": wrong,
+        "runs": runs, "detected": detected, "named_correctly": correct,
+        "only_listed_as_possible": listed, "named_wrongly": wrong,
         "median_ms_from_program_start_to_result": round(statistics.median(delays), 1),
     }
 

@@ -24,6 +24,7 @@ from __future__ import annotations
 import ctypes
 import os
 import queue
+import random
 import tempfile
 import threading
 import time
@@ -75,7 +76,8 @@ _IO_PENDING, _STATUS_PENDING = 997, 0x103
 
 _FIND_TIMEOUT = 0.25  # longest time an opener is held while being identified
 _RESUME_TIMEOUT = 0.1
-_SETTLE = 0.01
+_SETTLE = 0.005
+_SPREAD = 0.04
 _REARM_INTERVAL = 0.02
 _CHECK_INTERVAL = 0.5
 
@@ -300,6 +302,13 @@ class OplockSensor:
             if opening or time.monotonic() - begin > _FIND_TIMEOUT:
                 break
         described = {w: self._describe(w, seen) for w in opening}
+        if len({w.pid for w in opening}) > 1:
+            # Another monitor may have paused one of these and be about to let it go. An
+            # unpredictable wait keeps both from doing so at once, so that only the
+            # program paused by this lock continues when this lock is released.
+            time.sleep(random.uniform(0, _SPREAD))  # noqa: S311 (timing, not a secret)
+            now = processes.snapshot()
+            opening = [w for w in opening if processes.still_waiting(w, now)]
         candidates = opening or [w for w in waiting if w.opening is None]
         self._let_go(item)
         released = time.monotonic()

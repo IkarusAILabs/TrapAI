@@ -55,6 +55,7 @@ _IN_DELETE_SELF, _IN_Q_OVERFLOW, _IN_IGNORED = 0x400, 0x4000, 0x8000
 _MASK = _IN_MODIFY | _IN_ATTRIB | _IN_OPEN | _IN_MOVE_SELF | _IN_DELETE_SELF
 
 _FIND_TIMEOUT = 0.25  # longest time an opener is held while being identified
+_LINGER = 0.01  # wait for others that open the decoy at the same time
 _CONFIRM_TIMEOUT = 1.0
 _REARM_INTERVAL = 0.02
 
@@ -290,6 +291,9 @@ class LeaseSensor:
             if time.monotonic() - begin > _FIND_TIMEOUT:
                 break
             time.sleep(0.001)
+        if found:  # several programs may open it at once: give the others a moment
+            time.sleep(_LINGER)
+            found |= processes.lease_breakers(item.inode)
         openers = {pid: (ref, processes.ancestors(pid)) for pid in sorted(found)
                    if (ref := processes.inspect(pid))}
         self._lease(item, fcntl.F_SETLEASE, fcntl.F_UNLCK)
