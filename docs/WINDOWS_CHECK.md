@@ -1,6 +1,6 @@
 # Check TrapAI on a Windows 10 or 11 PC
 
-TrapAI has only been tested on Windows Server so far. This check shows whether it also works on an ordinary PC with antivirus software. It takes about two minutes, installs nothing, and needs no administrator rights.
+This check passes on GitHub's Windows Server and Windows 11 machines. It has not been run on an ordinary PC yet, with other antivirus software, OneDrive or sleep. That is what you can find out with it. It takes about two minutes, installs nothing, and needs no administrator rights.
 
 ## Steps
 
