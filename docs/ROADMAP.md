@@ -24,8 +24,8 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 ## Next, in order
 
-1. Run the test suite on macOS and Windows, and fix what fails.
-2. A privileged sensor for macOS or Windows, so Personal can name programs on its main platforms.
+1. A Windows sensor that notices reads. Try opportunistic locks first, because they may also name the program without administrator rights.
+2. A macOS sensor that names programs (Endpoint Security).
 3. A scenario runner with real agents, to measure detection, false positives and decoy recognition.
 4. Personal dashboard and start at login.
 5. MCP decoys on Corporate nodes, over HTTP.
@@ -34,8 +34,9 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 | Risk or decision | Effect | Plan |
 |---|---|---|
+| Reading a decoy file is not noticed on typical Windows systems | Personal misses the most common event on a main platform | Item 1 |
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |
 | Agents may learn to recognise decoys | Lower detection | Measure it (item 3) |
 | Weights are not calibrated | Wrong priorities | Calibrate with item 3 |
 | Licence (D-12) | Blocks publishing | Owner decides |
-| Same-user tampering with Personal | Evidence can be destroyed | Privileged service with item 2 |
+| Same-user tampering with Personal | Evidence can be destroyed | Privileged service with items 1 and 2 |

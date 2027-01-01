@@ -16,3 +16,4 @@ All decided 2027-01-01. All can be reversed unless noted.
 | D-10 | Corporate control plane is a plain WSGI app | No framework needed for 12 routes; runs under any WSGI server | The API grows a lot |
 | D-11 | SafeAI adapter reads JSON and does not import SafeAI | Keeps SafeAI optional | Never |
 | D-12 | **Open:** licence | Sister projects are Apache-2.0, but TrapAI is meant to be commercial. Uploading to PyPI is blocked until decided. | Owner decides |
+| D-13 | Refuse links by checking first on Windows | Windows has no atomic "do not follow links" flag in Python. A tiny race remains. | A native Windows helper exists |
