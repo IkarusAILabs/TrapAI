@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]  # macOS has its own workflow: macos.yml
         include:
           # windows-latest is Windows Server. These are Windows 11 desktops. GitHub only has
           # them with ARM processors, where TrapAI cannot name programs. The second one runs
@@ -102,6 +102,48 @@ jobs:
           pip install ./core ./personal
           trapai --home "$RUNNER_TEMP/trapai" setup --yes > /dev/null
           trapai --home "$RUNNER_TEMP/trapai" status
+
+  # GitHub has no time limit for waiting: timeout-minutes only counts once a job has started.
+  # GitHub shows a cancelled run as a failure, so this removes the run and leaves a note here.
+  # This job runs no code from the repository, because it may cancel and delete runs.
+  macos-wait:
+    name: macOS (skipped if no Mac is free in 5 minutes)
+    if: github.event_name != 'workflow_dispatch'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUNS: repos/${{ github.repository }}/actions/runs
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      EVENT: ${{ github.event_name }}
+      LIMIT: 300
+    steps:
+      - run: |
+          begin=$SECONDS
+          while true; do
+            id=$(gh api "$RUNS?head_sha=$COMMIT&event=$EVENT" --jq '[.workflow_runs[] | select(.path == ".github/workflows/macos.yml")][0].id // empty') || id=
+            status=unknown
+            if [ -n "$id" ]; then
+              status=$(gh api "$RUNS/$id/jobs" --jq '.jobs[0].status // "unknown"') || status=unknown
+            fi
+            echo "macOS test: $status"
+            case $status in in_progress|completed) exit 0;; esac
+            [ $((SECONDS - begin)) -lt "$LIMIT" ] || break
+            sleep 15
+          done
+          # Only a test that is known to be waiting is removed.
+          [ "$status" = queued ] || { echo "::notice::Could not find the macOS test."; exit 0; }
+          note="No Mac was free within 5 minutes. To test anyway, run the macOS workflow by hand."
+          # Pull requests from forks get a token that may not do this. Their test keeps waiting.
+          gh api -X POST "$RUNS/$id/cancel" --silent || { echo "::notice::Could not skip the macOS test."; exit 0; }
+          for _ in $(seq 30); do
+            [ "$(gh api "$RUNS/$id" --jq .status)" = completed ] && break
+            sleep 2
+          done
+          gh api -X DELETE "$RUNS/$id" --silent || note="$note The cancelled run could not be removed."
+          echo "::warning title=macOS was not tested::$note"
 
   build:
     timeout-minutes: 10

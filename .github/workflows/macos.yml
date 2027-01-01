@@ -1,0 +1,35 @@
+# Optional: GitHub often has no free Mac. If none starts this test within 5 minutes, the job
+# "macos-wait" in ci.yml skips it. A run started by hand waits as long as GitHub allows.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  macos:
+    name: macos-latest
+    timeout-minutes: 15
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install "pytest>=8,<10"
+      - run: pytest -ra --durations=5
+      # Keeps a public record of what TrapAI can and cannot do on each system.
+      - name: Show what this system supports
+        run: |
+          pip install ./core ./personal
+          trapai --home "$RUNNER_TEMP/trapai" setup --yes > /dev/null
+          trapai --home "$RUNNER_TEMP/trapai" status
