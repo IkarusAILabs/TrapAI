@@ -60,8 +60,8 @@ The Windows method reads process and thread details through `NtQuerySystemInform
 |---|---|---|---|---|
 | Linux, local file system | Yes | Yes | Yes | Tested |
 | Linux without lease support | If access times work | Yes | No | Fallback tested on Linux |
-| Windows, 64-bit Intel or AMD | Yes, except while another program keeps the decoy open | Yes | Yes, same user | Tested in CI on Windows Server 2025, also as a basic user. Not tested on Windows 10 or 11, or with antivirus products. |
-| Windows on ARM | Expected | Expected | No | Not tested |
+| Windows, 64-bit Intel or AMD | Yes, except while another program keeps the decoy open | Yes | Yes, same user | Tested in CI on Windows Server 2025 and Windows 11, also as a basic user. The Windows 11 machine has an ARM processor and runs the Intel/AMD version of Python. Not tested on Windows 10, on an Intel or AMD desktop, or with antivirus products other than Windows Defender. |
+| Windows on ARM, with Python for ARM | Expected | Expected | No | Tests pass in CI on Windows 11, without those that need naming. With Python for Intel/AMD, the row above applies. |
 | macOS | If access times work | Yes | No | Tests pass in CI |
 
 The decoy API and decoy MCP server do not depend on the file sensor, so they detect use on every platform.

@@ -24,7 +24,7 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 ## Next, in order
 
-1. Try the Windows sensor on Windows 10 and 11 desktops with antivirus software, using [this check](WINDOWS_CHECK.md).
+1. Try the Windows sensor on everyday Windows 10 and 11 PCs, with other antivirus software, OneDrive and sleep, using [this check](WINDOWS_CHECK.md). It passes on GitHub's Windows 11 machine.
 2. A macOS sensor that names programs (Endpoint Security).
 3. A scenario runner with real agents, to measure detection, false positives and decoy recognition.
 4. Personal dashboard and start at login.
@@ -34,7 +34,7 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 | Risk or decision | Effect | Plan |
 |---|---|---|
-| Windows sensor is only tested on Windows Server | It may behave differently on desktops | Item 1 |
+| Windows sensor is only tested on GitHub's machines | It may behave differently on everyday PCs | Item 1 |
 | The Windows watchdog stops monitoring when it closes a frozen TrapAI | A gap until someone starts it again | Restart by itself, with start at login (item 4) |
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |
 | Agents may learn to recognise decoys | Lower detection | Measure it (item 3) |
