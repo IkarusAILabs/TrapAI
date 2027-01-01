@@ -185,8 +185,32 @@ def check_freeze(watcher: Monitor, path: Path) -> None:
            else f"TrapAI was not closed by the watchdog (exit code {code})")
 
 
+def check_notification() -> None:
+    from trapai_personal import windows_toast
+
+    say("\n4. Can TrapAI show a notification?")
+    try:
+        windows_toast.show("TrapAI test", "If you can read this, notifications work.")
+    except OSError as exc:
+        result(False, f"Windows did not accept it: {exc}")
+        return
+    time.sleep(3)
+    result(windows_toast.waiting() > 0, "The notification is in Windows' notification list")
+    if sys.stdin and sys.stdin.isatty():
+        print("  It should be at the bottom right, or in the list that Windows+N opens\n"
+              "  (Windows+A on Windows 10).", flush=True)
+        try:
+            seen = input("  Did you see it there, with the name TrapAI? [y/n] ").strip().lower()
+        except EOFError:
+            seen = ""
+        if seen:
+            result(seen.startswith("y"),
+                   "You saw it" if seen.startswith("y") else "You did not see it")
+    windows_toast.remove()
+
+
 def check_sleep(path: Path) -> None:
-    say("\n4. Does TrapAI keep running after the PC sleeps?")
+    say("\n5. Does TrapAI keep running after the PC sleeps?")
     watcher = Monitor(path)
     print("  Now put the PC to sleep: Start > Power > Sleep.\n"
           "  Wait one minute, then wake it. You have 10 minutes.", flush=True)
@@ -238,6 +262,7 @@ def check(options: argparse.Namespace) -> None:
                               capture_output=True, timeout=120)
         result(demo.returncode == 0, "The demo passed" if not demo.returncode
                else "The demo failed. Run: python scripts/demo.py")
+        check_notification()
         if options.sleep:
             check_sleep(path)
 

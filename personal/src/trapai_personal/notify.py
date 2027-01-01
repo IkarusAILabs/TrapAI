@@ -7,8 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 
 from trapai_core.correlation import Assessment, Level
 from trapai_core.models import Event
@@ -20,9 +19,9 @@ _QUIET_SECONDS = 600
 
 def can_notify() -> bool:
     if sys.platform == "win32":
-        from .windows_tray import taskbar_exists
+        from .windows_toast import enabled
 
-        return taskbar_exists()
+        return enabled()
     return sys.platform == "darwin" or (
         sys.platform.startswith("linux") and shutil.which("notify-send") is not None)
 
@@ -30,10 +29,13 @@ def can_notify() -> bool:
 def send_desktop(title: str, body: str) -> bool:
     """Arguments are passed as data, never through a shell or as script text."""
     if sys.platform == "win32":
-        from .windows_tray import open_tray
+        from .windows_toast import show
 
-        tray = open_tray()
-        return tray is not None and tray.send(title, body)
+        try:
+            show(title, body)
+            return True
+        except OSError:
+            return False
     if sys.platform.startswith("linux") and shutil.which("notify-send"):
         command = ["notify-send", "--app-name=TrapAI", "--", title, html.escape(body)]
     elif sys.platform == "darwin":
@@ -48,19 +50,12 @@ def send_desktop(title: str, body: str) -> bool:
         return False
 
 
-@contextmanager
-def watching_icon(wanted: bool) -> Iterator[None]:
-    """On Windows, show TrapAI's icon while it is watching."""
-    if sys.platform != "win32" or not wanted:
-        yield
-        return
-    from .windows_tray import close_tray, open_tray
+def forget_desktop() -> None:
+    """Remove what notifications left behind in the system."""
+    if sys.platform == "win32":
+        from .windows_toast import remove
 
-    open_tray()
-    try:
-        yield
-    finally:
-        close_tray()
+        remove()
 
 
 class Notifier:

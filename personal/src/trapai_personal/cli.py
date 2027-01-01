@@ -21,7 +21,7 @@ from trapai_core.sensors import WatchError, best_sensor
 from . import background, discovery, render
 from .config import ConfigError, Home
 from .helper import start_helper
-from .notify import can_notify, send_desktop, watching_icon
+from .notify import can_notify, forget_desktop, send_desktop
 from .service import AlreadyRunningError, Monitor, Workspace
 
 DISCLOSURE = """\
@@ -143,14 +143,13 @@ def cmd_monitor(args: argparse.Namespace, home: Home) -> int:
         say(f"Watching {len(active)} decoy(s). Press Ctrl+C to stop.")
         _say_sensor(monitor.sensor.capabilities)
         try:
-            with watching_icon(workspace.config.notifications):
-                while not stopping and not background.stop_requested(home):
-                    for warning in monitor.warnings[reported:]:
-                        say(f"Warning: {warning}")
-                        if args.restarted and workspace.config.notifications:
-                            send_desktop("TrapAI warning", render.clean(warning))
-                    reported = len(monitor.warnings)
-                    monitor.step(0.5)
+            while not stopping and not background.stop_requested(home):
+                for warning in monitor.warnings[reported:]:
+                    say(f"Warning: {warning}")
+                    if args.restarted and workspace.config.notifications:
+                        send_desktop("TrapAI warning", render.clean(warning))
+                reported = len(monitor.warnings)
+                monitor.step(0.5)
         finally:
             monitor.stop()
         say("Monitoring stopped.")
@@ -201,7 +200,7 @@ def cmd_autostart(args: argparse.Namespace, home: Home) -> int:
 
 def _say_silent_alerts() -> None:
     if not can_notify():
-        say("This computer cannot show TrapAI's notifications yet. Alerts are recorded, but "
+        say("Notifications are off or not available on this computer. Alerts are recorded, but "
             "you only see them with: trapai alerts")
 
 
@@ -407,6 +406,7 @@ def cmd_uninstall(args: argparse.Namespace, home: Home) -> int:
             say(f"{decoy.label}: {note}")
         if background.disable_at_login(home):
             say("TrapAI no longer starts at login.")
+        forget_desktop()
         workspace.store.destroy()
     finally:
         workspace.close()
