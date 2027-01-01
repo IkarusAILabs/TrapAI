@@ -14,7 +14,7 @@
 
 **What is different**
 
-- Names the program even when it exits at once, without administrator rights (Linux; [measured](../research/README.md)).
+- Names the program even when it exits at once, without administrator rights (Linux and Windows; [measured](../research/README.md)).
 - Separates what was observed, what is inferred and what an analyst concluded.
 - Compares behaviour with declared capabilities from SafeAI.
 

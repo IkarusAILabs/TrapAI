@@ -6,7 +6,13 @@ import time
 
 import pytest
 from conftest import READER, read_with_program
-from trapai_core.models import AttributionStatus, Confidence, DecoyType, Interaction
+from trapai_core.models import (
+    AttributionStatus,
+    Confidence,
+    DecoyType,
+    Interaction,
+    ProcessRef,
+)
 from trapai_core.sensors import WatchError, best_sensor
 from trapai_core.sensors.polling import PollingSensor, access_times_work
 
@@ -241,3 +247,29 @@ def test_polling_detects_read_change_and_deletion(tmp_path, decoy):
     decoy.unlink()
     assert [o.interaction for o in sensor.poll(1)] == [Interaction.DELETED]
     assert sensor.poll(0.1) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
+def test_windows_does_not_guess(monkeypatch, tmp_path):
+    from trapai_core.processes import windows
+    from trapai_core.processes.windows import Entry, Waiter
+    from trapai_core.sensors.windows_oplock import OplockSensor
+
+    monkeypatch.setattr(windows, "describe", lambda e: ProcessRef(e.pid, "1", e.name))
+    seen = {pid: Entry(pid, 0, 1, f"p{pid}", {}) for pid in (10, 20)}
+    one, two = Waiter(10, 1, 5, True), Waiter(20, 2, 5, True)
+    details = {w: (windows.describe(seen[w.pid]), ()) for w in (one, two)}
+
+    def explain(opening, resumed):
+        return OplockSensor._explain(opening, resumed, details, seen, 1.0)
+
+    assert explain([one], [one]).confidence is Confidence.HIGH
+    likely = explain([one, two], [two])
+    assert likely.process.pid == 20 and likely.confidence is Confidence.MEDIUM
+    unclear = explain([one, two], [one, two])
+    assert unclear.process is None and {c.pid for c in unclear.candidates} == {10, 20}
+    assert explain([one], []).status is AttributionStatus.UNATTRIBUTED
+    monkeypatch.setattr(windows, "CAN_SEE_CALLS", False)
+    sensor = OplockSensor()
+    sensor.close()
+    assert not sensor.capabilities.attributes_process

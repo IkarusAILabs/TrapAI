@@ -25,7 +25,7 @@ Personal runs the whole pipeline in one process. Corporate builds events on the 
 | `models` | Versioned event schema; strict parsing of untrusted events |
 | `decoys/` | Synthetic content, lifecycle, fake API, fake MCP server |
 | `sensors/` | File sensors; `best_sensor` picks one by testing it |
-| `processes`, `identity` | Process facts from procfs; recognising agents by ancestry |
+| `processes/`, `identity` | Process facts, one implementation per system; recognising agents by ancestry |
 | `policy` | Declared capabilities; software with a routine reason to open everything |
 | `correlation` | Explainable indicators over a session's last hour |
 | `evidence` | HMAC-chained store, retention, purge, export |
@@ -36,20 +36,31 @@ Rules enforced by `tests/core/test_boundaries.py`: core imports no product and n
 
 ## Naming the program behind a file open
 
-Ordinary file notifications do not say who acted, and looking afterwards fails for short-lived programs. On Linux, TrapAI holds a *write lease* on each decoy. The kernel then pauses any program that opens it and tells TrapAI, which finds the paused program, lets it continue, and confirms that it was the one that resumed. The pause was typically 10 to 20 ms in tests.
+Ordinary file notifications do not say who acted, and looking afterwards fails for short-lived programs. TrapAI instead asks the system to pause whoever opens a decoy, finds that program, and lets it continue. No root or administrator rights are needed.
 
-If TrapAI crashes, the kernel drops the lease immediately. If it hangs, the kernel breaks the lease after 45 seconds (the system default), so a reader could wait that long.
+**Linux: write lease.** The kernel pauses the opener and lists it in `/proc/locks` as waiting for TrapAI's lease, so the name comes from the kernel. TrapAI waits 10 ms for others that open the decoy at the same time. If TrapAI crashes, the lease is dropped at once. If it hangs, the kernel breaks the lease after 45 seconds (the system default).
+
+**Windows: batch opportunistic lock.** Windows pauses the opener but does not say who it is. TrapAI looks for a thread waiting inside a call that opens a file, releases the lock, and checks that this thread continued. This is an inference, so:
+
+- one suspect that continues: named, high confidence;
+- several suspects but only one continues: named, medium confidence;
+- several continue: all listed as possible, none named.
+
+If TrapAI crashes, the lock is dropped at once. Windows has **no time limit** if TrapAI is frozen: the opener waits until TrapAI continues or is closed.
+
+The Windows method reads process and thread details through `NtQuerySystemInformation` and `NtQueryInformationThread`. Microsoft does not promise to keep these stable. If they or the lock are not available, TrapAI falls back to polling and says so in `trapai status`.
 
 | Platform | Opens detected | Changes detected | Names program | Status |
 |---|---|---|---|---|
-| Linux, local file system | Yes | Yes | Yes, same user | Tested |
+| Linux, local file system | Yes | Yes | Yes | Tested |
 | Linux without lease support | If access times work | Yes | No | Fallback tested on Linux |
-| Windows | **No** on the test system, which does not record access times | Yes | No | Tested in CI (Windows Server) |
-| macOS | If access times work (not confirmed yet) | Yes | No | First CI run: 102 of 103 passed; the failure was in the test itself. Rerun pending. |
+| Windows, 64-bit Intel or AMD | Yes, except while another program keeps the decoy open | Yes | Yes, same user | Tested in CI on Windows Server 2025, also as a basic user. Not tested on Windows 10 or 11, or with antivirus products. |
+| Windows on ARM | Expected | Expected | No | Not tested |
+| macOS | If access times work | Yes | No | Tests pass in CI |
 
 The decoy API and decoy MCP server do not depend on the file sensor, so they detect use on every platform.
 
-For macOS and Windows, naming programs is known to work with a privileged component: Endpoint Security (needs an Apple entitlement) and ETW or object-access auditing (needs administrator rights). Windows also has opportunistic locks, which pause an opener much like a Linux lease and may not need administrator rights. That is untested here and is the next thing to try. See milestone P2.
+On macOS, naming programs needs Endpoint Security, which requires an entitlement from Apple. See milestone P2.
 
 ## Sessions
 

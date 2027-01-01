@@ -29,7 +29,7 @@ import tempfile
 import threading
 import time
 from ctypes import wintypes
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +129,8 @@ class OplockSensor:
     )
 
     def __init__(self) -> None:
+        if not processes.CAN_SEE_CALLS:  # for example Windows on ARM
+            self.capabilities = replace(self.capabilities, attributes_process=False)
         self._out: queue.Queue[Observation] = queue.Queue()
         self._commands: queue.Queue[tuple[Any, queue.Queue[Any]]] = queue.Queue()
         self._items: dict[str, _Watched] = {}
@@ -306,7 +308,7 @@ class OplockSensor:
             # Another monitor may have paused one of these and be about to let it go. An
             # unpredictable wait keeps both from doing so at once, so that only the
             # program paused by this lock continues when this lock is released.
-            time.sleep(random.uniform(0, _SPREAD))  # noqa: S311 (timing, not a secret)
+            time.sleep(random.uniform(0, _SPREAD))
             now = processes.snapshot()
             opening = [w for w in opening if processes.still_waiting(w, now)]
         candidates = opening or [w for w in waiting if w.opening is None]

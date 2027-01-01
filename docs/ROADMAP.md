@@ -2,13 +2,13 @@
 
 Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERSONAL.md), [corporate](progress/CORPORATE.md).
 
-**First milestone (directive section 13): done on Linux, through both products.** Run `python3 scripts/demo.py`.
+**First milestone (directive section 13): done on Linux and Windows, through both products.** Run `python3 scripts/demo.py`.
 
 | Milestone | Core | Personal | Corporate |
 |---|---|---|---|
 | 0 Foundation | Done | In progress | Done |
 | 1 | Done | In progress | In progress |
-| 2 | Done on Linux | In progress | In progress |
+| 2 | Done on Linux and Windows | In progress | In progress |
 | 3 | In progress | In progress | In progress |
 | 4 | In progress | Not started | In progress |
 | 5, 6 | | Not started | Not started |
@@ -18,13 +18,13 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 ## Dependencies between workstreams
 
 - Both products need: event schema 1.0, `FileSensor`, `DecoyManager`, `Analyst` (stable).
-- Personal P2 on macOS and Windows needs a privileged core sensor per platform.
+- Personal P2 on macOS needs a privileged core sensor.
 - Corporate MCP decoys need a network transport in the core MCP decoy.
 - Encryption at rest is one core change for both products.
 
 ## Next, in order
 
-1. A Windows sensor that notices reads. Try opportunistic locks first, because they may also name the program without administrator rights.
+1. Try the Windows sensor on Windows 10 and 11 desktops with antivirus software.
 2. A macOS sensor that names programs (Endpoint Security).
 3. A scenario runner with real agents, to measure detection, false positives and decoy recognition.
 4. Personal dashboard and start at login.
@@ -34,9 +34,10 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 | Risk or decision | Effect | Plan |
 |---|---|---|
-| Reading a decoy file is not noticed on typical Windows systems | Personal misses the most common event on a main platform | Item 1 |
+| Windows sensor is only tested on Windows Server | It may behave differently on desktops | Item 1 |
+| A frozen TrapAI on Windows blocks programs that open decoys | A backup or scan could hang | A small watchdog that closes it |
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |
 | Agents may learn to recognise decoys | Lower detection | Measure it (item 3) |
 | Weights are not calibrated | Wrong priorities | Calibrate with item 3 |
 | Licence (D-12) | Blocks publishing | Owner decides |
-| Same-user tampering with Personal | Evidence can be destroyed | Privileged service with items 1 and 2 |
+| Same-user tampering with Personal | Evidence can be destroyed | Privileged service, designed with item 2 |
