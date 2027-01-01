@@ -15,7 +15,7 @@ All decided 2027-01-01. All can be reversed unless noted.
 | D-09 | Fixed, explainable weights; no AI classifier | The directive asks for correlation first | Labelled data exists |
 | D-10 | Corporate control plane is a plain WSGI app | No framework needed for 12 routes; runs under any WSGI server | The API grows a lot |
 | D-11 | SafeAI adapter reads JSON and does not import SafeAI | Keeps SafeAI optional | Never |
-| D-12 | **Open:** licence | Sister projects are Apache-2.0, but TrapAI is meant to be commercial. Uploading to PyPI is blocked until decided. | Owner decides |
+| D-12 | Apache-2.0 licence, decided by the owner on 2027-01-01 | Same licence as SafeAI and the other sister projects. Cost: anyone may use, change and sell TrapAI, and copies already released keep this licence. Uploading to PyPI stays blocked until a first release is planned. | The owner wants different terms for later versions |
 | D-13 | Refuse links by checking first on Windows | Windows has no atomic "do not follow links" flag in Python. A tiny race remains. | A native Windows helper exists |
 | D-14 | Opportunistic locks for attribution on Windows | Works without administrator rights, unlike ETW and auditing. Cost: undocumented process calls, and no time limit if TrapAI is frozen. | A signed, privileged service exists |
 | D-15 | On Windows, list candidates when more than one fits | Windows does not say who waits for the lock. A wrong name is worse than no name. | Windows offers a way to ask |

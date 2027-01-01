@@ -24,7 +24,7 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 ## Next, in order
 
-1. Try the Windows sensor on Windows 10 and 11 desktops with antivirus software, using [this check](WINDOWS_CHECK.md).
+1. Try the Windows sensor on everyday Windows 10 and 11 PCs, with other antivirus software, OneDrive and sleep, using [this check](WINDOWS_CHECK.md). It passes on GitHub's Windows 11 machine.
 2. A macOS sensor that names programs (Endpoint Security).
 3. A scenario runner with real agents, to measure detection, false positives and decoy recognition.
 4. Windows notifications, then a Personal dashboard.
@@ -34,11 +34,10 @@ Updated 2027-01-01. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 | Risk or decision | Effect | Plan |
 |---|---|---|
-| Windows sensor is only tested on Windows Server | It may behave differently on desktops | Item 1 |
+| Windows sensor is only tested on GitHub's machines | It may behave differently on everyday PCs | Item 1 |
 | Windows shows no notifications yet | Alerts from the background are only seen with `trapai alerts` | Item 4 |
 | A Corporate node does not restart by itself | A gap after a crash or freeze | Run it as a system service; document how |
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |
 | Agents may learn to recognise decoys | Lower detection | Measure it (item 3) |
 | Weights are not calibrated | Wrong priorities | Calibrate with item 3 |
-| Licence (D-12) | Blocks publishing | Owner decides |
 | Same-user tampering with Personal | Evidence can be destroyed | Privileged service, designed with item 2 |
