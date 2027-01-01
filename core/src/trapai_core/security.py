@@ -1,0 +1,102 @@
+"""File-system and key handling that every edition relies on."""
+
+from __future__ import annotations
+
+import os
+import secrets
+import stat
+import sys
+from pathlib import Path
+
+
+class InsecureStorageError(RuntimeError):
+    """Raised when a private path is not private."""
+
+
+_POSIX = os.name == "posix"
+
+
+def private_dir(path: Path) -> Path:
+    """Create or check a directory that only the current user can use.
+
+    On Windows the mode bits mean little: protection comes from the ACL that
+    the directory inherits from the user's profile.
+    """
+    path = Path(path)
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if path.is_symlink() or not path.is_dir():
+        raise InsecureStorageError(f"{path} must be a real directory")
+    if _POSIX:
+        info = path.stat()
+        if info.st_uid != os.geteuid():
+            raise InsecureStorageError(f"{path} belongs to another user")
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            raise InsecureStorageError(
+                f"{path} is accessible to other users; run: chmod 700 '{path}'"
+            )
+    return path
+
+
+def write_new(path: Path, data: bytes, mode: int = 0o600) -> os.stat_result:
+    """Create a file that must not exist yet. Never follows a symlink."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags, mode)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+        return os.fstat(handle.fileno())
+
+
+def write_private(path: Path, data: bytes) -> None:
+    """Atomically replace a private file."""
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(6)}")
+    write_new(temporary, data)
+    os.replace(temporary, path)
+
+
+def read_private(path: Path) -> bytes:
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as handle:
+        if _POSIX:
+            info = os.fstat(handle.fileno())
+            if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
+                raise InsecureStorageError(f"{path} is accessible to other users")
+        return handle.read()
+
+
+def load_or_create_key(path: Path) -> bytes:
+    try:
+        write_new(path, secrets.token_bytes(32))
+    except FileExistsError:
+        pass
+    key = read_private(path)
+    if len(key) != 32:
+        raise InsecureStorageError(f"{path} is not a valid key")
+    return key
+
+
+def confined(root: Path, relative: str) -> Path:
+    """Resolve ``relative`` under ``root``, refusing any escape."""
+    if not relative or "\x00" in relative or os.path.isabs(relative) or ":" in relative:
+        raise ValueError("path must be relative to the decoy root")
+    root = Path(root).resolve()
+    target = (root / relative.replace("\\", "/")).resolve()
+    if target == root or root not in target.parents:
+        raise ValueError("path leaves the decoy root")
+    return target
+
+
+def user_data_dir(app: str) -> Path:
+    """The platform's per-user data directory. ``TRAPAI_HOME`` overrides it."""
+    override = os.environ.get("TRAPAI_HOME")
+    if override:
+        return Path(override)
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / app

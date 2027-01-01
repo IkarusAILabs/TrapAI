@@ -1,0 +1,1471 @@
+{
+  "agents": [
+    {
+      "agent_id": "agent-0911e979c9c0",
+      "agent_type": "agent",
+      "authority_evidence": [],
+      "autonomy_signals": [],
+      "capabilities": [
+        {
+          "category": "External APIs",
+          "name": "external_apis"
+        }
+      ],
+      "confidence": "high",
+      "first_seen": null,
+      "framework": "crewai",
+      "governance_evidence": [],
+      "mcp_assets": [],
+      "name": "Agent",
+      "provenance": [
+        {
+          "discovery_method": "ast+regex_fallback",
+          "framework": "crewai",
+          "note": "detected in source/configuration (static evidence)"
+        }
+      ],
+      "resources": [],
+      "source_locations": [
+        {
+          "line_end": 0,
+          "line_start": 0,
+          "path": "research_crew.py"
+        }
+      ],
+      "tools": [
+        "tool",
+        "search_notes",
+        "fetch_page"
+      ],
+      "workload_identity": {
+        "identifiers": [],
+        "runtime_verified": false,
+        "state": "unknown",
+        "unknown_reason": "no declared identity and none issued in the repository"
+      }
+    },
+    {
+      "agent_id": "task-49ff7d3faebc",
+      "agent_type": "workflow",
+      "authority_evidence": [],
+      "autonomy_signals": [],
+      "capabilities": [
+        {
+          "category": "External APIs",
+          "name": "external_apis"
+        }
+      ],
+      "confidence": "high",
+      "first_seen": null,
+      "framework": "crewai",
+      "governance_evidence": [],
+      "mcp_assets": [],
+      "name": "Task",
+      "provenance": [
+        {
+          "discovery_method": "ast+regex_fallback",
+          "framework": "crewai",
+          "note": "detected in source/configuration (static evidence)"
+        }
+      ],
+      "resources": [],
+      "source_locations": [
+        {
+          "line_end": 0,
+          "line_start": 0,
+          "path": "research_crew.py"
+        }
+      ],
+      "tools": [
+        "tool",
+        "search_notes",
+        "fetch_page"
+      ],
+      "workload_identity": {
+        "identifiers": [],
+        "runtime_verified": false,
+        "state": "unknown",
+        "unknown_reason": "no declared identity and none issued in the repository"
+      }
+    }
+  ],
+  "assurance_boundary": {
+    "analysis_completeness": {
+      "failures": [],
+      "files_collected": 1,
+      "files_read": 1,
+      "status": "complete",
+      "unread_source": {
+        "by_type": {},
+        "files": 0,
+        "python_files_read": 1
+      }
+    },
+    "coverage_notes": [
+      "1 file not read: unsupported file type .md"
+    ],
+    "inferred_value_count": 0,
+    "not_verifiable_statically": [
+      "IAM and cloud permissions",
+      "runtime identity",
+      "deployed network policy",
+      "actual runtime behaviour",
+      "dynamically constructed tool bindings"
+    ],
+    "schema_version": 1,
+    "summary": "Static analysis of repository configuration and source. SafeAI cannot verify deployed IAM permissions, runtime identity, or network policy.",
+    "telemetry_active": false,
+    "verified_statically": [
+      "declared tools",
+      "prompt and instruction files",
+      "MCP server configuration",
+      "workflow structure",
+      "permission configuration"
+    ]
+  },
+  "authority_changes": [],
+  "baseline_approval": null,
+  "components": [
+    {
+      "content_hash": "a712c6d456f46f41",
+      "name": "search_notes",
+      "path": "research_crew.py",
+      "type": "tool"
+    },
+    {
+      "content_hash": "a712c6d456f46f41",
+      "name": "fetch_page",
+      "path": "research_crew.py",
+      "type": "tool"
+    },
+    {
+      "content_hash": "a712c6d456f46f41",
+      "name": "search_notes",
+      "path": "research_crew.py",
+      "type": "tool"
+    },
+    {
+      "content_hash": "a712c6d456f46f41",
+      "name": "fetch_page",
+      "path": "research_crew.py",
+      "type": "tool"
+    }
+  ],
+  "contract": {
+    "compatibility": {
+      "minimum_reader_version": "1.0.0"
+    },
+    "name": "safeai-manifest",
+    "version": "1.4.0"
+  },
+  "delegation_changes": null,
+  "delegation_graph": {
+    "counts": {
+      "edges": 0,
+      "edges_exceeding_delegator": 0,
+      "max_breadth": 0,
+      "max_depth": 0,
+      "nodes": 2,
+      "unresolved": 0
+    },
+    "cycles": false,
+    "edges": [],
+    "lane": "B",
+    "nodes": [
+      {
+        "authority": [
+          "fetch_page",
+          "search_notes"
+        ],
+        "authority_basis": "tool-name",
+        "framework": "crewai",
+        "id": "crewai:research_crew.py:Researcher",
+        "inherits": false,
+        "kind": "agent",
+        "line": 34,
+        "name": "Researcher",
+        "source_file": "research_crew.py",
+        "tool_capabilities": {
+          "fetch_page": [
+            "http"
+          ],
+          "search_notes": []
+        }
+      },
+      {
+        "authority": [],
+        "authority_basis": "tool-name",
+        "framework": "crewai",
+        "id": "crewai:research_crew.py:Writer",
+        "inherits": false,
+        "kind": "agent",
+        "line": 39,
+        "name": "Writer",
+        "source_file": "research_crew.py",
+        "tool_capabilities": {}
+      }
+    ],
+    "notes": [],
+    "unresolved": []
+  },
+  "dependency_inventory": [
+    {
+      "name": "CREWAI_MODEL",
+      "secret": false,
+      "source_count": 1,
+      "sources": [
+        {
+          "line": 17,
+          "path": "research_crew.py"
+        }
+      ]
+    }
+  ],
+  "escalations": [],
+  "exception_evaluations": [],
+  "findings": [
+    {
+      "confidence": "medium",
+      "finding_id": "02e57c894bc6a50f9b55603eb4d7f086b5fc4f549adaa83d04819c32cbc84045",
+      "fingerprint": "02e57c894bc6a50f9b55603eb4d7f086b5fc4f549adaa83d04819c32cbc84045",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare circuit_breaker in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=circuit_breaker"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add circuit_breaker configuration to this tool.",
+      "rule_id": "GOV_CIRCUIT_BREAKER_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare circuit_breaker in source within \u00b110 lines of its definition (not verified at "
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "0bc74652b56838bb70cdec7be8c7e6961800a500206bb624e3a269f1a82a715c",
+      "fingerprint": "0bc74652b56838bb70cdec7be8c7e6961800a500206bb624e3a269f1a82a715c",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare approval in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=approval"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add approval configuration to this tool.",
+      "rule_id": "GOV_APPROVAL_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare approval in source within \u00b110 lines of its definition (not verified at r"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "0d32d029c04c1bdd83b40dc4ee331a0fbda20752e757e1fe23923387d971412d",
+      "fingerprint": "0d32d029c04c1bdd83b40dc4ee331a0fbda20752e757e1fe23923387d971412d",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare retry in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=retry"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add retry configuration to this tool.",
+      "rule_id": "GOV_RETRY_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare retry in source within \u00b110 lines of its definition (not verified at ru"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "16a8a3d7703ec32d27eec6cf03e9e41573bec6a1136087d36be3c0fc3bc0ab04",
+      "fingerprint": "16a8a3d7703ec32d27eec6cf03e9e41573bec6a1136087d36be3c0fc3bc0ab04",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 1,
+        "line_start": 1,
+        "path": "<scan>"
+      },
+      "message": "Referenced 1 external configuration/credential names",
+      "provenance": {
+        "analyzer": "env_dependency",
+        "evidence": [
+          "env-dependency inventory size=1"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Confirm each referenced configuration/credential maps to a declared tool or capability; revise orphaned tools.",
+      "rule_id": "ENV_DEP_INVENTORY",
+      "severity": "info",
+      "status": "new",
+      "title": "Referenced 1 external configuration/credential names"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "1cbfbbb11c441186fc1c7cde901bdd1b0493d65808d871e4fca8128d74ba48ca",
+      "fingerprint": "1cbfbbb11c441186fc1c7cde901bdd1b0493d65808d871e4fca8128d74ba48ca",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare audit in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=audit"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add audit configuration to this tool.",
+      "rule_id": "GOV_AUDIT_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare audit in source within \u00b110 lines of its definition (not verified at ru"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "1dbd65b6a790953193d563a94b05ebaee346c85119eca53acf359655963bb750",
+      "fingerprint": "1dbd65b6a790953193d563a94b05ebaee346c85119eca53acf359655963bb750",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Tool function 'fetch_page' accepts dangerous parameters: url",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "params=['url']"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Apply input validation, least privilege, and sandboxing to tool functions.",
+      "rule_id": "TOOL_DANGEROUS_PARAMS",
+      "severity": "high",
+      "status": "new",
+      "title": "Tool function 'fetch_page' accepts dangerous parameters: url"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "1dbd65b6a790953193d563a94b05ebaee346c85119eca53acf359655963bb750",
+      "fingerprint": "1dbd65b6a790953193d563a94b05ebaee346c85119eca53acf359655963bb750",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Tool function 'fetch_page' accepts dangerous parameters: url",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "params=['url']"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Apply input validation, least privilege, and sandboxing to tool functions.",
+      "rule_id": "TOOL_DANGEROUS_PARAMS",
+      "severity": "high",
+      "status": "new",
+      "title": "Tool function 'fetch_page' accepts dangerous parameters: url"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "2058efd6b64824ed996916d9b9fd1633ac81e2f1bd2c093e5a10c3b93e88545c",
+      "fingerprint": "2058efd6b64824ed996916d9b9fd1633ac81e2f1bd2c093e5a10c3b93e88545c",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare backpressure in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=backpressure"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add backpressure configuration to this tool.",
+      "rule_id": "GOV_BACKPRESSURE_MISSING",
+      "severity": "low",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare backpressure in source within \u00b110 lines of its definition (not verified at run"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "279e9b5ef2ac611a73232faaabb86c29cef3ff09241106d8b2351ab73063aac3",
+      "fingerprint": "279e9b5ef2ac611a73232faaabb86c29cef3ff09241106d8b2351ab73063aac3",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare audit in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=audit"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add audit configuration to this tool.",
+      "rule_id": "GOV_AUDIT_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare audit in source within \u00b110 lines of its definition (not verified at runtime)"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "2c55bd81c2f3d3dfd2b82a279380f2b10a0fc84bd7e8987bd97c450e22deff2e",
+      "fingerprint": "2c55bd81c2f3d3dfd2b82a279380f2b10a0fc84bd7e8987bd97c450e22deff2e",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare approval in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=approval"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add approval configuration to this tool.",
+      "rule_id": "GOV_APPROVAL_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare approval in source within \u00b110 lines of its definition (not verified at"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "31eebe30443bd4f42d9f85e98ed5abbda0722dcd619bbbd64e9120b70a8d4880",
+      "fingerprint": "31eebe30443bd4f42d9f85e98ed5abbda0722dcd619bbbd64e9120b70a8d4880",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 1,
+        "line_start": 1,
+        "path": "<scan>"
+      },
+      "message": "Discovered MCP assets: 0",
+      "provenance": {
+        "analyzer": "mcp",
+        "evidence": [
+          "assets=0"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "declared",
+      "remediation": "Review discovered MCP assets for governance and access controls.",
+      "rule_id": "MCP_ASSETS_DISCOVERED",
+      "severity": "info",
+      "status": "new",
+      "title": "Discovered MCP assets: 0"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "3401fc5e455071c7c70bba75b4af83d7c8e3e0c57889262a0f4ffa7c1acd00d8",
+      "fingerprint": "3401fc5e455071c7c70bba75b4af83d7c8e3e0c57889262a0f4ffa7c1acd00d8",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare recursion_guard in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=recursion_guard"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add recursion_guard configuration to this tool.",
+      "rule_id": "GOV_RECURSION_GUARD_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare recursion_guard in source within \u00b110 lines of its definition (not verified at "
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "3f832cd9bcea2d34d38a0fc26b672cec79db6fadc5bd6ddff41fcba5c1cf101c",
+      "fingerprint": "3f832cd9bcea2d34d38a0fc26b672cec79db6fadc5bd6ddff41fcba5c1cf101c",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare backpressure in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=backpressure"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add backpressure configuration to this tool.",
+      "rule_id": "GOV_BACKPRESSURE_MISSING",
+      "severity": "low",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare backpressure in source within \u00b110 lines of its definition (not verified "
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "41403611af16373ae68fa03a1be23fe78486dccd45d22b61e14660fe70f2ffca",
+      "fingerprint": "41403611af16373ae68fa03a1be23fe78486dccd45d22b61e14660fe70f2ffca",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare retry in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=retry"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add retry configuration to this tool.",
+      "rule_id": "GOV_RETRY_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare retry in source within \u00b110 lines of its definition (not verified at runt"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "54022651f291653028675e189129461d072fd4f4c32c68a4230675998e46d751",
+      "fingerprint": "54022651f291653028675e189129461d072fd4f4c32c68a4230675998e46d751",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare health_check in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=health_check"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add health_check configuration to this tool.",
+      "rule_id": "GOV_HEALTH_CHECK_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare health_check in source within \u00b110 lines of its definition (not verifie"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "5585c95643691f2bc30c625cd9d2fc09737fac18c70beb180e3b592a6f6ce238",
+      "fingerprint": "5585c95643691f2bc30c625cd9d2fc09737fac18c70beb180e3b592a6f6ce238",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Tool function 'search_notes' lacks input validation",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "Function search_notes has no type checks, isinstance, or validation calls"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Apply input validation, least privilege, and sandboxing to tool functions.",
+      "rule_id": "TOOL_MISSING_VALIDATION",
+      "severity": "medium",
+      "status": "new",
+      "title": "Tool function 'search_notes' lacks input validation"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "5585c95643691f2bc30c625cd9d2fc09737fac18c70beb180e3b592a6f6ce238",
+      "fingerprint": "5585c95643691f2bc30c625cd9d2fc09737fac18c70beb180e3b592a6f6ce238",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Tool function 'search_notes' lacks input validation",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "Function search_notes has no type checks, isinstance, or validation calls"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Apply input validation, least privilege, and sandboxing to tool functions.",
+      "rule_id": "TOOL_MISSING_VALIDATION",
+      "severity": "medium",
+      "status": "new",
+      "title": "Tool function 'search_notes' lacks input validation"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "56fcee3920cc7226bee3a87057efd8c5a31f9f7aa20ef9fba3b1bc1e8d5c1c43",
+      "fingerprint": "56fcee3920cc7226bee3a87057efd8c5a31f9f7aa20ef9fba3b1bc1e8d5c1c43",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare rate_limit in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=rate_limit"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add rate_limit configuration to this tool.",
+      "rule_id": "GOV_RATE_LIMIT_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare rate_limit in source within \u00b110 lines of its definition (not verified at"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "756f49c66efd2ce206095016d96525d24484fb2ac7cdcd2050f11b17dd715905",
+      "fingerprint": "756f49c66efd2ce206095016d96525d24484fb2ac7cdcd2050f11b17dd715905",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare max_iterations in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=max_iterations"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add max_iterations configuration to this tool.",
+      "rule_id": "GOV_MAX_ITERATIONS_MISSING",
+      "severity": "high",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare max_iterations in source within \u00b110 lines of its definition (not verifie"
+    },
+    {
+      "confidence": "high",
+      "finding_id": "7c0b186d7646483240c231ebcbfd371f764bf27ac8f28c1a2e3b7b45439d3d44",
+      "fingerprint": "7c0b186d7646483240c231ebcbfd371f764bf27ac8f28c1a2e3b7b45439d3d44",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 1,
+        "line_start": 1,
+        "path": "research_crew.py"
+      },
+      "message": "Capability discovered: external_apis",
+      "provenance": {
+        "analyzer": "capability",
+        "evidence": [
+          "requests.get"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Review this capability and restrict access paths where possible.",
+      "rule_id": "CAP_http",
+      "severity": "medium",
+      "status": "new",
+      "title": "Capability discovered: external_apis"
+    },
+    {
+      "confidence": "low",
+      "finding_id": "8a5b02ecba2ee9d08ffb3989645190483b25356187d8a45c7db243c2ce69b7d9",
+      "fingerprint": "8a5b02ecba2ee9d08ffb3989645190483b25356187d8a45c7db243c2ce69b7d9",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 9,
+        "line_start": 9,
+        "path": "research_crew.py"
+      },
+      "message": "Capability detected by fallback pattern: external_apis",
+      "provenance": {
+        "analyzer": "capability",
+        "evidence": [
+          "import requests"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Constrain tool permissions and apply least privilege for this capability.",
+      "rule_id": "CAP_http",
+      "severity": "medium",
+      "status": "new",
+      "title": "Capability detected by fallback pattern: external_apis"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "8b0f65f6c8080d54715f5aacfa1272de337f5ea9a80c2f3f8a26349b2c2a2737",
+      "fingerprint": "8b0f65f6c8080d54715f5aacfa1272de337f5ea9a80c2f3f8a26349b2c2a2737",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Tool function 'fetch_page' lacks input validation",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "Function fetch_page has no type checks, isinstance, or validation calls"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Apply input validation, least privilege, and sandboxing to tool functions.",
+      "rule_id": "TOOL_MISSING_VALIDATION",
+      "severity": "medium",
+      "status": "new",
+      "title": "Tool function 'fetch_page' lacks input validation"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "8b0f65f6c8080d54715f5aacfa1272de337f5ea9a80c2f3f8a26349b2c2a2737",
+      "fingerprint": "8b0f65f6c8080d54715f5aacfa1272de337f5ea9a80c2f3f8a26349b2c2a2737",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Tool function 'fetch_page' lacks input validation",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "Function fetch_page has no type checks, isinstance, or validation calls"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Apply input validation, least privilege, and sandboxing to tool functions.",
+      "rule_id": "TOOL_MISSING_VALIDATION",
+      "severity": "medium",
+      "status": "new",
+      "title": "Tool function 'fetch_page' lacks input validation"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "8d398e7009d380ee6f77bee704c1fa2af167066971d8cdf8d05c980228d9fd6f",
+      "fingerprint": "8d398e7009d380ee6f77bee704c1fa2af167066971d8cdf8d05c980228d9fd6f",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare backpressure in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=backpressure"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add backpressure configuration to this tool.",
+      "rule_id": "GOV_BACKPRESSURE_MISSING",
+      "severity": "low",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare backpressure in source within \u00b110 lines of its definition (not verifie"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "9955ec1e820d998c9325026be4d2ac36c7a1dd43d094a828f3870431aa7224f5",
+      "fingerprint": "9955ec1e820d998c9325026be4d2ac36c7a1dd43d094a828f3870431aa7224f5",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare retry in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=retry"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add retry configuration to this tool.",
+      "rule_id": "GOV_RETRY_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare retry in source within \u00b110 lines of its definition (not verified at runtime)"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "9d333cd7fc5e8ef6bf6fd87569e952860b7c76f99aedcae82451994c5f25c1f4",
+      "fingerprint": "9d333cd7fc5e8ef6bf6fd87569e952860b7c76f99aedcae82451994c5f25c1f4",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare circuit_breaker in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=circuit_breaker"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add circuit_breaker configuration to this tool.",
+      "rule_id": "GOV_CIRCUIT_BREAKER_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare circuit_breaker in source within \u00b110 lines of its definition (not veri"
+    },
+    {
+      "confidence": "low",
+      "finding_id": "a1167e6ebfaf8eaef3cb44801448122f051669a4f7b1358b1c498b3409aba12d",
+      "fingerprint": "a1167e6ebfaf8eaef3cb44801448122f051669a4f7b1358b1c498b3409aba12d",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 29,
+        "line_start": 29,
+        "path": "research_crew.py"
+      },
+      "message": "Capability detected by fallback pattern: external_apis",
+      "provenance": {
+        "analyzer": "capability",
+        "evidence": [
+          "response = requests.get(url, timeout=10)"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Constrain tool permissions and apply least privilege for this capability.",
+      "rule_id": "CAP_http",
+      "severity": "medium",
+      "status": "new",
+      "title": "Capability detected by fallback pattern: external_apis"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "b7717eb37c66f0a2008eec81ae3408c908c11d906cd8f5955123ca1e34b08e57",
+      "fingerprint": "b7717eb37c66f0a2008eec81ae3408c908c11d906cd8f5955123ca1e34b08e57",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare audit in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=audit"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add audit configuration to this tool.",
+      "rule_id": "GOV_AUDIT_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare audit in source within \u00b110 lines of its definition (not verified at runt"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "b8a119da88db63f0bcca5729afd7ca2bd93d937f3df9383ba0f00420f330af2f",
+      "fingerprint": "b8a119da88db63f0bcca5729afd7ca2bd93d937f3df9383ba0f00420f330af2f",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare max_iterations in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=max_iterations"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add max_iterations configuration to this tool.",
+      "rule_id": "GOV_MAX_ITERATIONS_MISSING",
+      "severity": "high",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare max_iterations in source within \u00b110 lines of its definition (not verified at r"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "cf2078e2c4a0cdc0bd605f93a80ff38d5956dbba703b00678b1a4db4ba594dcb",
+      "fingerprint": "cf2078e2c4a0cdc0bd605f93a80ff38d5956dbba703b00678b1a4db4ba594dcb",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare approval in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=approval"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add approval configuration to this tool.",
+      "rule_id": "GOV_APPROVAL_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare approval in source within \u00b110 lines of its definition (not verified at runtime"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "db0e68ee037721182dcaca5a3bba00d3c448c5bf6caf4e3812ddd80b619ca71c",
+      "fingerprint": "db0e68ee037721182dcaca5a3bba00d3c448c5bf6caf4e3812ddd80b619ca71c",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare circuit_breaker in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=circuit_breaker"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add circuit_breaker configuration to this tool.",
+      "rule_id": "GOV_CIRCUIT_BREAKER_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare circuit_breaker in source within \u00b110 lines of its definition (not verifi"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "db9ce4bd0d938dc6c0598978433dce2983d14ff4da697a6f7314d167b789bf02",
+      "fingerprint": "db9ce4bd0d938dc6c0598978433dce2983d14ff4da697a6f7314d167b789bf02",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare health_check in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=health_check"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add health_check configuration to this tool.",
+      "rule_id": "GOV_HEALTH_CHECK_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare health_check in source within \u00b110 lines of its definition (not verified "
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "e4064ba12ce26f499403c2be7b7fee6e16206e547cd32bc121250f493ec89882",
+      "fingerprint": "e4064ba12ce26f499403c2be7b7fee6e16206e547cd32bc121250f493ec89882",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare rate_limit in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=rate_limit"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add rate_limit configuration to this tool.",
+      "rule_id": "GOV_RATE_LIMIT_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare rate_limit in source within \u00b110 lines of its definition (not verified "
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "ea5e3402bd562e0ce6e9dd57a415f5eb65c102ac96c2bce8da68b1050058955f",
+      "fingerprint": "ea5e3402bd562e0ce6e9dd57a415f5eb65c102ac96c2bce8da68b1050058955f",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare recursion_guard in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=recursion_guard"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add recursion_guard configuration to this tool.",
+      "rule_id": "GOV_RECURSION_GUARD_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare recursion_guard in source within \u00b110 lines of its definition (not veri"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "f2703222281be84b7b702124debf75bf1972296e0f60d4dee934e3a1c0d06e42",
+      "fingerprint": "f2703222281be84b7b702124debf75bf1972296e0f60d4dee934e3a1c0d06e42",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare health_check in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=health_check"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add health_check configuration to this tool.",
+      "rule_id": "GOV_HEALTH_CHECK_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare health_check in source within \u00b110 lines of its definition (not verified at run"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "f575ad32a60569c410c707d404691ad66cdb1cca4d53fbf114d29608ebf78a07",
+      "fingerprint": "f575ad32a60569c410c707d404691ad66cdb1cca4d53fbf114d29608ebf78a07",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 21,
+        "line_start": 21,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'search_notes' does not declare max_iterations in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=search_notes missing=max_iterations"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add max_iterations configuration to this tool.",
+      "rule_id": "GOV_MAX_ITERATIONS_MISSING",
+      "severity": "high",
+      "status": "new",
+      "title": "Observation: tool 'search_notes' does not declare max_iterations in source within \u00b110 lines of its definition (not verif"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "f78a4cd5029bd6fd7a0072e3c298b737ec958187612fed44c4aad21915f487a1",
+      "fingerprint": "f78a4cd5029bd6fd7a0072e3c298b737ec958187612fed44c4aad21915f487a1",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 27,
+        "line_start": 27,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'fetch_page' does not declare recursion_guard in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=fetch_page missing=recursion_guard"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add recursion_guard configuration to this tool.",
+      "rule_id": "GOV_RECURSION_GUARD_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'fetch_page' does not declare recursion_guard in source within \u00b110 lines of its definition (not verifi"
+    },
+    {
+      "confidence": "medium",
+      "finding_id": "fc73a158d80459bf88373a0c51c262e3f67f49c2c3575692b1edcdfac167cd4f",
+      "fingerprint": "fc73a158d80459bf88373a0c51c262e3f67f49c2c3575692b1edcdfac167cd4f",
+      "gateability": "deterministic",
+      "location": {
+        "line_end": 20,
+        "line_start": 20,
+        "path": "research_crew.py"
+      },
+      "message": "Observation: tool 'tool' does not declare rate_limit in source within \u00b110 lines of its definition (not verified at runtime)",
+      "provenance": {
+        "analyzer": "unknown",
+        "evidence": [
+          "tool=tool missing=rate_limit"
+        ],
+        "heuristic": false
+      },
+      "provenance_class": "detected",
+      "remediation": "Add rate_limit configuration to this tool.",
+      "rule_id": "GOV_RATE_LIMIT_MISSING",
+      "severity": "medium",
+      "status": "new",
+      "title": "Observation: tool 'tool' does not declare rate_limit in source within \u00b110 lines of its definition (not verified at runti"
+    }
+  ],
+  "generated_at": "2027-01-01T17:59:56Z",
+  "iac_correlations": {
+    "agent_identity_links": [],
+    "correlation_model": "authority-graph v2 (identities, grants, bindings, links; ADR-0007/0009)",
+    "counts": {
+      "agent_links": 0,
+      "grants": 0,
+      "identities": 0,
+      "verdicts": 0
+    },
+    "files": {
+      "cloudformation": [],
+      "helm": [],
+      "kubernetes_rbac": [],
+      "serverless": [],
+      "terraform": [],
+      "unparsed": []
+    },
+    "grant_bindings": [],
+    "grants": [],
+    "identities": [],
+    "lane": "B",
+    "schema_version": 2,
+    "verdicts": [],
+    "workload_identity": {
+      "assignments": [],
+      "authorization_policies": [],
+      "counts": {
+        "federations": 0,
+        "partially_resolved": 0,
+        "registrations": 0,
+        "resolved": 0,
+        "unknown": 0,
+        "unknown_no_matching_registration": 0,
+        "unknown_rate": null,
+        "unknown_undecidable_selector": 0,
+        "workloads": 0
+      },
+      "federations": [],
+      "identities": [],
+      "ignore_namespaces": [
+        "kube-public",
+        "kube-system",
+        "spire-system"
+      ],
+      "lane": "B",
+      "links": [],
+      "notes": [
+        "no ControllerManagerConfig in repository: trust domain unknown, default ignoreNamespaces assumed"
+      ],
+      "registrations": [],
+      "static_credentials": [],
+      "trust_domain": {
+        "resolution": "unresolved",
+        "source": null,
+        "value": ""
+      },
+      "unresolved": [],
+      "workloads": []
+    }
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "canonicalization": "safeai-manifest-v1",
+    "payload_sha256": "f8abcc3a4328c6c1dbedf092a40404ee91e2ccea73c79afc5f1400cdd71f3b63",
+    "verified": false
+  },
+  "limitations": [
+    "SafeAI results are static analysis evidence and do not verify deployed runtime permissions, identities, or behavior."
+  ],
+  "manifest_type": "safeai.kya",
+  "project": {
+    "name": "crewai",
+    "project_id": "git-446c544553de90f6-57090017",
+    "repository": {
+      "branch": "HEAD",
+      "commit_sha": "163f4b5fd2335d9b23bdd4faf6d376149b57b52f",
+      "remote_fingerprint": "446c544553de90f6756f334bfb8ae318bcf5c3e27a27837de3a458197752f20f",
+      "tag": null
+    },
+    "source_root": "examples/crewai"
+  },
+  "safeai": {
+    "analyzer_versions": {
+      "capability": "2.22.0",
+      "claude_code": "2.22.0",
+      "data_leakage": "2.22.0",
+      "dataflow": "2.22.0",
+      "env_dependency": "2.22.0",
+      "governance": "2.22.0",
+      "mcp": "2.22.0",
+      "model_config": "2.22.0",
+      "prompt": "2.22.0",
+      "prompt_file": "2.22.0",
+      "skill": "2.22.0",
+      "tool_def": "2.22.0",
+      "workflow": "2.22.0"
+    },
+    "builtin_rules_count": 88,
+    "config_hash": "4dd242b9c8016a6d776581f20c5e1f232647b8191930f59455b54057fbc38438",
+    "custom_rules_count": 0,
+    "custom_rules_dir": null,
+    "parser_versions": {
+      "autogen": "2.22.0",
+      "azure_foundry": "2.22.0",
+      "bedrock_agent": "2.22.0",
+      "claude_code": "2.22.0",
+      "copilot": "2.22.0",
+      "crewai": "2.22.0",
+      "cursorrules": "2.22.0",
+      "dify": "2.22.0",
+      "google_adk": "2.22.0",
+      "haystack": "2.22.0",
+      "langchain": "2.22.0",
+      "langgraph": "2.22.0",
+      "llamaindex": "2.22.0",
+      "mastra": "2.22.0",
+      "mcp_server": "2.22.0",
+      "microsoft_agent_framework": "2.22.0",
+      "n8n": "2.22.0",
+      "openai_agents": "2.22.0",
+      "openclaw": "2.22.0",
+      "pydantic_ai": "2.22.0",
+      "semantic_kernel": "2.22.0",
+      "smolagents": "2.22.0",
+      "strands": "2.22.0",
+      "windsurf": "2.22.0"
+    },
+    "policy_profile": null,
+    "rule_pack_ids": [
+      "built-in:base_rules.yaml"
+    ],
+    "ruleset_version": "sha256:d9f8cd197717c0d1",
+    "version": "2.22.0"
+  },
+  "scan": {
+    "analysis_coverage": {
+      "frameworks_detected": [
+        "crewai"
+      ],
+      "languages": [
+        "python"
+      ],
+      "limitations": [
+        "Static analysis only; dynamic/custom wrappers may reduce coverage."
+      ]
+    },
+    "completed_at": "2027-01-01T17:59:56Z",
+    "files_scanned": 1,
+    "scan_id": "074aed8e-d258-4d1a-9936-49252346ccd7",
+    "started_at": "2027-01-01T17:59:55Z"
+  },
+  "schema_version": "1.2",
+  "separation_of_duties": {
+    "conflicts": [],
+    "holders_checked": 2,
+    "lane": "B",
+    "pairs": [
+      "SOD-ACT-ERASE-AUDIT",
+      "SOD-CHANGE-MERGE",
+      "SOD-REQUEST-APPROVE",
+      "SOD-SELF-GRANT"
+    ]
+  },
+  "summary": {
+    "agent_count": 2,
+    "authority_change_counts": {},
+    "capability_counts": {
+      "External APIs": 1
+    },
+    "component_count": 4,
+    "dependency_count": 1,
+    "evidence_metrics": {
+      "authority_dimensions": null,
+      "authority_statements": {
+        "evidence_backed": 1,
+        "inferred": 0,
+        "total": 1,
+        "unattributed": 0,
+        "with_evidence_refs": 1
+      },
+      "finding_provenance": {
+        "declared": 1,
+        "detected": 37,
+        "inferred": 0,
+        "repo-iac-observed": 0,
+        "unknown": 0
+      },
+      "metrics_version": 1,
+      "not_measured": [
+        {
+          "metric": "false_attribution_rate",
+          "reason": "requires annotated ground truth; measured by `safeai benchmark`"
+        }
+      ],
+      "rates": {
+        "evidence_backed_authority_rate": {
+          "denominator": 1,
+          "numerator": 1,
+          "status": "measured",
+          "value": 1.0
+        },
+        "evidence_completeness": {
+          "denominator": 1,
+          "numerator": 1,
+          "status": "measured",
+          "value": 1.0
+        },
+        "inferred_authority_rate": {
+          "denominator": 1,
+          "numerator": 0,
+          "status": "measured",
+          "value": 0.0
+        },
+        "unattributed_authority_rate": {
+          "denominator": 1,
+          "numerator": 0,
+          "status": "measured",
+          "value": 0.0
+        },
+        "unknown_authority_dimension_rate": {
+          "denominator": 0,
+          "numerator": 0,
+          "reason": "no baseline comparison in this scan",
+          "status": "insufficient_evidence",
+          "value": null
+        },
+        "unknown_finding_rate": {
+          "denominator": 38,
+          "numerator": 0,
+          "status": "measured",
+          "value": 0.0
+        },
+        "unknown_workload_identity_rate": {
+          "denominator": 0,
+          "numerator": 0,
+          "reason": "no workload manifests in this scan",
+          "status": "insufficient_evidence",
+          "value": null
+        }
+      }
+    },
+    "highest_change_class": "NO_CHANGE",
+    "iac_grant_count": 0,
+    "iac_verdict_counts": {
+      "agent_links": 0,
+      "grants": 0,
+      "identities": 0,
+      "verdicts": 0
+    },
+    "policy_decision": {
+      "matches": [],
+      "outcome": "warn",
+      "reasons": [
+        "No policies matched; default action 'warn'."
+      ]
+    },
+    "risk_score": 73,
+    "severity_counts": {
+      "critical": 0,
+      "high": 5,
+      "info": 2,
+      "low": 3,
+      "medium": 28
+    }
+  },
+  "tool_surface": [
+    {
+      "access_summary": "read",
+      "capabilities": [
+        {
+          "access_mode": "read",
+          "category": "External APIs",
+          "confidence": 0.85,
+          "evidence": [
+            {
+              "line": 29,
+              "path": "research_crew.py"
+            }
+          ],
+          "inferred": false,
+          "name": "external_apis"
+        }
+      ],
+      "tool": {
+        "framework": "crewai",
+        "kind": "tool",
+        "name": "fetch_page"
+      },
+      "tool_key": "tool:fetch-page"
+    }
+  ],
+  "workload_identity_changes": null
+}

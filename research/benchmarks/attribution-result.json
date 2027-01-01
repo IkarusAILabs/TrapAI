@@ -1,0 +1,52 @@
+{
+  "kernel": "6.6.147-09723-g76038b445ba2",
+  "python": "3.13.5",
+  "results": {
+    "cat": {
+      "lease": {
+        "runs": 200,
+        "detected": 200,
+        "named_correctly": 200,
+        "named_wrongly": 0,
+        "median_ms_from_program_start_to_result": 25.3
+      },
+      "inotify": {
+        "runs": 200,
+        "detected": 200,
+        "named_correctly": 0,
+        "named_wrongly": 0,
+        "median_ms_from_program_start_to_result": 15.8
+      },
+      "polling": {
+        "runs": 200,
+        "detected": 200,
+        "named_correctly": 0,
+        "named_wrongly": 0,
+        "median_ms_from_program_start_to_result": 51.7
+      }
+    },
+    "hold": {
+      "lease": {
+        "runs": 200,
+        "detected": 200,
+        "named_correctly": 200,
+        "named_wrongly": 0,
+        "median_ms_from_program_start_to_result": 39.4
+      },
+      "inotify": {
+        "runs": 200,
+        "detected": 200,
+        "named_correctly": 200,
+        "named_wrongly": 0,
+        "median_ms_from_program_start_to_result": 32.6
+      },
+      "polling": {
+        "runs": 200,
+        "detected": 200,
+        "named_correctly": 0,
+        "named_wrongly": 0,
+        "median_ms_from_program_start_to_result": 51.4
+      }
+    }
+  }
+}

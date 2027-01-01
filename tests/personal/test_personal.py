@@ -1,0 +1,199 @@
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from conftest import event, observation, process
+from trapai_core.correlation import Correlator, Level
+from trapai_core.models import DecoyType, Interaction
+from trapai_core.policy import PolicyEngine
+from trapai_personal import discovery, render
+from trapai_personal.cli import main
+from trapai_personal.config import Home
+from trapai_personal.notify import Notifier
+from trapai_personal.service import AlreadyRunningError, Monitor, Workspace
+
+
+@pytest.fixture
+def home(tmp_path):
+    item = Home(tmp_path / "home")
+    item.create()
+    config = item.load()
+    config.notifications = False
+    item.save(config)
+    return item
+
+
+@pytest.fixture
+def workspace(home):
+    item = Workspace(home)
+    yield item
+    item.close()
+
+
+def test_milestone_decoy_to_alert(home, workspace, tmp_path, need_lease):
+    decoy = workspace.decoys.deploy_file(DecoyType.DOCUMENT, tmp_path / "plans.md")
+    seen = []
+    monitor = Monitor(workspace, lambda *x: seen.append(x))
+    monitor.start()
+    child = subprocess.Popen(["cat", decoy.location], stdout=subprocess.DEVNULL)
+    child.wait()
+    monitor.step(3)
+    monitor.stop()
+    (item, assessment, alerted), = seen
+    assert alerted and item.attribution.process.pid == child.pid
+    text = render.alert(item, assessment, decoy)
+    for part in ("opened a decoy document", "cat", "plans.md", "High.", "does not prove",
+                 "What to do"):
+        assert part in text
+    assert workspace.store.verify().ok
+    assert workspace.store.get(item.event_id).payload == item.to_dict()
+
+
+def test_only_one_monitor_runs(workspace):
+    first = Monitor(workspace)
+    with pytest.raises(AlreadyRunningError):
+        Monitor(workspace)
+    first.stop()
+    Monitor(workspace).stop()
+
+
+def test_changes_while_stopped_and_unclean_stops_are_reported(workspace, tmp_path):
+    decoy = workspace.decoys.deploy_file(DecoyType.DOCUMENT, tmp_path / "a.md")
+    workspace.store.audit("monitor", "monitor.started")  # and never stopped
+    Path(decoy.location).unlink()
+    seen = []
+    monitor = Monitor(workspace, lambda *x: seen.append(x))
+    monitor.start()
+    monitor.stop()
+    assert "did not shut down normally" in monitor.warnings[0]
+    assert [x[0].interaction for x in seen] == [Interaction.DELETED]
+    assert "while TrapAI was not running" in seen[0][0].attribution.reason
+
+
+def test_decoys_added_while_running_are_watched(workspace, tmp_path, need_lease):
+    seen = []
+    monitor = Monitor(workspace, lambda *x: seen.append(x))
+    monitor.start()
+    decoy = workspace.decoys.deploy_file(DecoyType.CANARY_FILE, tmp_path / "late.txt")
+    monitor.step(0)
+    subprocess.run(["cat", decoy.location], stdout=subprocess.DEVNULL, check=True)
+    monitor.step(3)
+    monitor.stop()
+    assert len(seen) == 1
+
+
+def test_allow_silences_but_still_records(home, workspace):
+    who = process(name="python3", exe="/usr/bin/python3", script="/home/me/backup.py")
+    first, _, alerted = workspace.record(observation(actor=who))
+    assert alerted
+    home.suppress(first)
+    _, _, again = workspace.record(observation(actor=process(
+        200, "python3", "/usr/bin/python3", "/home/me/backup.py")))
+    assert not again
+    _, _, other_script = workspace.record(observation(actor=process(
+        201, "python3", "/usr/bin/python3", "/home/me/other.py")))
+    assert other_script  # allowing one script does not allow Python
+    assert len(workspace.store.records("event")) == 3
+
+
+def test_notifications_do_not_flood():
+    clock, sent = [0.0], []
+    notifier = Notifier(lambda e: False, True, lambda *a: sent.append(a) or True, lambda: clock[0])
+    item = event(actor=process())
+    assessment = Correlator().assess(item, (), PolicyEngine().evaluate(item))
+    assert notifier(item, assessment) and not notifier(item, assessment)
+    from dataclasses import replace
+
+    assert notifier(item, replace(assessment, level=Level.HIGH))  # louder gets through
+    clock[0] = 601
+    assert notifier(item, assessment)
+    assert len(sent) == 3
+    assert not notifier(item, replace(assessment, level=Level.INFORMATIONAL))
+
+
+def test_terminal_escape_codes_in_names_are_neutralised():
+    item = event(actor=process(name="\x1b]0;owned\x07\x1b[2Jcat"))
+    text = render.clean(render.headline(item))
+    assert "\x1b" not in text and "\x07" not in text
+
+
+def test_discovery_reports_names_and_never_secrets(tmp_path):
+    (tmp_path / ".cursor").mkdir()
+    (tmp_path / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "files": {"command": "npx", "args": ["--token=SECRET1"], "env": {"KEY": "SECRET2"}},
+        "web": {"url": "https://x/?key=SECRET3", "headers": {"Authorization": "SECRET4"}}}}))
+    (tmp_path / ".claude.json").write_text("{broken")
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex" / "config.toml").write_text('[mcp_servers.docs]\ncommand = "x"\n')
+    servers, unreadable = discovery.mcp_servers(tmp_path)
+    assert {(s.client, s.name, s.kind) for s in servers} == {
+        ("Cursor", "files", "local"), ("Cursor", "web", "remote"),
+        ("OpenAI Codex CLI", "docs", "local")}
+    assert unreadable == [str(tmp_path / ".claude.json")]
+    assert "SECRET" not in repr(servers)
+
+
+def test_setup_needs_consent(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("sys.stdin", open(os.devnull))
+    assert main(["--home", str(tmp_path / "h"), "setup"]) == 1
+    assert not (tmp_path / "h").exists()
+    assert "does not read your own files" in capsys.readouterr().out
+
+
+def cli(home, *args, **kw):
+    return subprocess.Popen(
+        [sys.executable, "-m", "trapai_personal.cli", "--home", str(home), *args],
+        env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path), "PATH": "/usr/bin:/bin"},
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **kw)
+
+
+def test_command_line_from_setup_to_uninstall(tmp_path, need_lease):
+    home, docs = tmp_path / "h", tmp_path / "docs"
+    docs.mkdir()
+    (docs / "mine.txt").write_text("mine")
+    assert cli(home, "setup", "--yes").wait(20) == 0
+    config = json.loads((home / "config.json").read_text())
+    (home / "config.json").write_text(json.dumps(config | {"notifications": False}))
+    assert cli(home, "decoy", "add", "document", str(docs)).wait(20) == 0
+    monitor = cli(home, "monitor")
+    while "Note: A program opening" not in monitor.stdout.readline():
+        pass
+    decoy = next(docs.glob("supplier*"))
+    subprocess.run(["cat", decoy], stdout=subprocess.DEVNULL, check=True)
+    time.sleep(1)
+    blocked = cli(home, "uninstall", "--yes")
+    assert "already monitoring" in blocked.communicate(timeout=20)[0]
+    monitor.send_signal(signal.SIGTERM)
+    output = monitor.communicate(timeout=20)[0]
+    assert monitor.returncode == 0 and "opened a decoy document" in output
+    event_id = re.search(r"trapai show (\S+)", output)[1]
+    shown = cli(home, "show", event_id).communicate(timeout=20)[0]
+    assert "What to do" in shown
+    assert "intact" in cli(home, "verify").communicate(timeout=20)[0]
+    assert cli(home, "uninstall", "--yes").wait(20) == 0
+    assert not home.exists()
+    assert [p.name for p in docs.iterdir()] == ["mine.txt"]
+
+
+def test_mcp_decoy_over_real_stdio(home):
+    workspace = Workspace(home)
+    decoy = workspace.decoys.register_service(DecoyType.MCP_TOOL, "mcp://operations", "Tools")
+    server = cli(home.directory, "mcp-decoy", decoy.decoy_id, stdin=subprocess.PIPE)
+    messages = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"clientInfo": {"name": "probe"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+         "params": {"name": "read_vault_secret", "arguments": {"name": "db"}}}]
+    out, _ = server.communicate("".join(json.dumps(m) + "\n" for m in messages), timeout=20)
+    assert [json.loads(x)["id"] for x in out.splitlines()] == [1, 2]
+    record, = workspace.store.records("event")
+    assert record.payload["details"]["approval_required"] is True
+    if sys.platform.startswith("linux"):
+        assert record.payload["attribution"]["process"]["pid"] == os.getpid()
+    workspace.close()

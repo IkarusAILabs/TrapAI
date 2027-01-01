@@ -1,0 +1,40 @@
+# Security and privacy model
+
+## What is monitored
+
+| Capability | How | Permission | Collected | Limits |
+|---|---|---|---|---|
+| Decoy files | Lease and inotify, or polling | Ordinary user | Time, action, program name, path, script path, parent programs | Only files TrapAI created. Listing a folder is not seen. |
+| Decoy API | Local web server | Ordinary user | Method, path, parameter names, body size, user agent, whether a decoy credential was used | Loopback only by default |
+| Decoy MCP server | Started by the AI application | User adds it to the configuration | Tool name, argument names and types, self-reported client | Only agents configured with it |
+| Agent discovery | Process list, known configuration files | Ordinary user | Shown on screen, not stored: agent names, server names | Known names only. Process list is Linux only. |
+
+**Never collected:** command lines, environment variables, file contents, argument values, query values, request bodies, unknown credentials, prompts or model reasoning.
+
+**Stored:** in one private folder per user, or per tenant. **Sent:** Personal sends nothing. A Corporate node sends events only to its control plane.
+
+## Controls
+
+| Requirement | Control | Tested |
+|---|---|---|
+| Decoys separate from real resources | Generated content only; never overwrites; removes only its own unchanged files | Yes |
+| No real credentials | Invented `tk_` format; `.invalid` and `.example` domains; only a hash is kept | Yes |
+| No outgoing access from decoys | Core has no outgoing network code. **Not** enforced by the operating system. | By import rule |
+| No offensive behaviour | TrapAI cannot start, stop or block programs | By import rule |
+| Evidence integrity | HMAC chain, head record, recorded purges | Yes |
+| Node authentication | Signed requests, 5-minute window, no nonce reuse | Yes |
+| Authorisation | Three roles, checked per route | Yes |
+| Tenant isolation | Separate database and key per tenant; tenant taken from the credential | Yes |
+| Input validation | Strict event parser, size limits, path confinement on both sides | Yes |
+| Hostile names | Terminal control codes removed; Markdown escaped in reports | Yes |
+| Consent and removal | Setup explains and asks; uninstall removes everything it made | Yes |
+| Encryption in transit | Nodes refuse plain HTTP except on loopback; TLS comes from your proxy | Partly |
+
+## Known gaps
+
+- **No encryption at rest.** Files are readable only by the owner. Use full-disk encryption. Python's standard library has no suitable cipher, so this needs a dependency decision.
+- **A program running as the same user can stop or tamper with Personal.** TrapAI reports unclean stops and damaged evidence, but cannot prevent this without a privileged service.
+- **Node secrets are stored in readable form** in the control plane's private database, because HMAC needs them. Moving to public-key signatures fixes this.
+- **Updates are not signed**, because there is no release process yet.
+- **No login rate limiting.** Tokens have 256 random bits; put rate limits in the proxy.
+- **Nonces are kept in memory**, so a restart allows a replay within 5 minutes. Repeated events are ignored, so the effect is nil.
