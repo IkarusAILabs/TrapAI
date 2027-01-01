@@ -113,6 +113,29 @@ def test_start_watch_and_stop(home, tmp_path, need_naming, capsys):
     assert main(["--home", str(home.directory), "stop"]) == 0  # nothing to do
 
 
+@pytest.mark.skipif(not WINDOWS, reason="Windows notifications")
+def test_an_alert_from_the_background_reaches_the_user(home, tmp_path, need_naming):
+    from trapai_personal import windows_toast
+
+    windows_toast.remove()
+    config = home.load()
+    config.notifications = True
+    home.save(config)
+    workspace = Workspace(home)
+    decoy = workspace.decoys.deploy_file(DecoyType.DOCUMENT, tmp_path / "a.md")
+    workspace.close()
+    assert main(["--home", str(home.directory), "start"]) == 0
+    wait_for(lambda: "monitor.started" in audit(home))
+    time.sleep(1)
+    assert windows_toast.waiting() == 0
+    subprocess.run(read_with_program(decoy.location), stdout=subprocess.DEVNULL, check=True)
+    try:
+        assert wait_for(windows_toast.waiting) == 1
+    finally:
+        assert background.stop(home)
+        windows_toast.remove()
+
+
 @pytest.fixture
 def supervisor(home):
     code = ("import sys; from pathlib import Path; from trapai_personal.config import Home; "
@@ -120,8 +143,10 @@ def supervisor(home):
             "sys.exit(b.supervise(Home(Path(sys.argv[1])), first_delay=0.5))")
     item = subprocess.Popen([sys.executable, "-c", code, home.directory])
     yield item
+    # A test can end before this has started, and then there is nothing to stop yet.
+    wait_for(lambda: item.poll() is not None or background.monitor_running(home))
     if item.poll() is None:
-        background.stop(home)
+        assert background.stop(home)
         item.wait(10)
 
 

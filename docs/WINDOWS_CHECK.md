@@ -13,7 +13,8 @@ This check passes on GitHub's Windows Server and Windows 11 machines. It has not
    python scripts\windows_check.py
    ```
 
-5. Look at the last lines. `RESULT: everything worked` is what we hope for. The details are in `trapai-windows-report.txt` in the same folder.
+5. Near the end, a test notification appears. Answer whether you saw it.
+6. Look at the last lines. `RESULT: everything worked` is what we hope for. The details are in `trapai-windows-report.txt` in the same folder.
 
 ## Optional
 
@@ -37,6 +38,7 @@ If OneDrive is on, it may upload the invented file before the check deletes it.
 - It opens that file with Command Prompt, Python and PowerShell, and checks that TrapAI names each one.
 - It freezes a TrapAI that it started itself, to see whether the watchdog closes it.
 - It runs the demo of both products.
+- It shows one test notification.
 
 It sends nothing. The report lists the Windows and Python versions, your antivirus products, and the names of programs that opened the invented file. It has no user name, computer name or folder paths.
 

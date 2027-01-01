@@ -81,6 +81,13 @@ The login entry is for the current user only and needs no administrator rights: 
 
 After a shutdown, TrapAI cannot tell a normal shutdown from being stopped by another program. At login it therefore says both are possible.
 
+## Notifications
+
+Personal stores an event first and notifies second, so a failed notification loses nothing. The text is the headline of the alert: which program, and what kind of decoy. It contains no file path.
+
+- **Windows:** through the Windows Runtime. Notifications stay in the notification list until the user removes them, also when they arrive during Do Not Disturb. Windows needs the name "TrapAI" stored in the user's registry. `trapai uninstall` removes the name and the notifications.
+- **Linux:** through `notify-send`, if it is installed. **macOS:** through `osascript`.
+
 ## Sessions
 
 Events are grouped by the recognised agent process, else the acting process, else the remote address. Unknown actors are never merged.

@@ -18,12 +18,24 @@ _QUIET_SECONDS = 600
 
 
 def can_notify() -> bool:
+    if sys.platform == "win32":
+        from .windows_toast import enabled
+
+        return enabled()
     return sys.platform == "darwin" or (
         sys.platform.startswith("linux") and shutil.which("notify-send") is not None)
 
 
 def send_desktop(title: str, body: str) -> bool:
     """Arguments are passed as data, never through a shell or as script text."""
+    if sys.platform == "win32":
+        from .windows_toast import show
+
+        try:
+            show(title, body)
+            return True
+        except OSError:
+            return False
     if sys.platform.startswith("linux") and shutil.which("notify-send"):
         command = ["notify-send", "--app-name=TrapAI", "--", title, html.escape(body)]
     elif sys.platform == "darwin":
@@ -31,11 +43,19 @@ def send_desktop(title: str, body: str) -> bool:
                   "with title (item 1 of argv)\nend run")
         command = ["osascript", "-e", script, title, body]
     else:
-        return False  # Windows toasts are not implemented yet
+        return False
     try:
         return subprocess.run(command, capture_output=True, timeout=5).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+def forget_desktop() -> None:
+    """Remove what notifications left behind in the system."""
+    if sys.platform == "win32":
+        from .windows_toast import remove
+
+        remove()
 
 
 class Notifier:
@@ -66,5 +86,5 @@ class Notifier:
             return False
         self._last[key] = (now, rank)
         if self._desktop:
-            self._send("TrapAI alert", clean(headline(event)))
+            self._send("TrapAI alert", f"{clean(headline(event))}\nDetails: trapai alerts")
         return True

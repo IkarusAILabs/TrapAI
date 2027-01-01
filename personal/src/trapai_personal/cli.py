@@ -21,7 +21,7 @@ from trapai_core.sensors import WatchError, best_sensor
 from . import background, discovery, render
 from .config import ConfigError, Home
 from .helper import start_helper
-from .notify import can_notify, send_desktop
+from .notify import can_notify, forget_desktop, send_desktop
 from .service import AlreadyRunningError, Monitor, Workspace
 
 DISCLOSURE = """\
@@ -200,7 +200,7 @@ def cmd_autostart(args: argparse.Namespace, home: Home) -> int:
 
 def _say_silent_alerts() -> None:
     if not can_notify():
-        say("This computer cannot show TrapAI's notifications yet. Alerts are recorded, but "
+        say("Notifications are off or not available on this computer. Alerts are recorded, but "
             "you only see them with: trapai alerts")
 
 
@@ -406,6 +406,7 @@ def cmd_uninstall(args: argparse.Namespace, home: Home) -> int:
             say(f"{decoy.label}: {note}")
         if background.disable_at_login(home):
             say("TrapAI no longer starts at login.")
+        forget_desktop()
         workspace.store.destroy()
     finally:
         workspace.close()
