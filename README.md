@@ -135,7 +135,8 @@ trapai start
 
 | Command | What it does |
 |---|---|
-| `trapai alerts` | Shows what happened |
+| `trapai dashboard` | Opens a page in your browser with your alerts, decoys and settings. Only this computer can open it. |
+| `trapai alerts` | Shows what happened, in the terminal |
 | `trapai status` | Shows what this computer supports |
 | `trapai discover` | Lists known AI agents and MCP servers |
 | `trapai decoy add TYPE` | Adds another decoy: `document`, `credential`, `database_records`, `canary_file`, `api_endpoint` or `mcp_tool` |

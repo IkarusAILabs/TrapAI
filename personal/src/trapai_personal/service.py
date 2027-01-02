@@ -12,6 +12,7 @@ from pathlib import Path
 from trapai_core.correlation import Assessment
 from trapai_core.decoys import Decoy, DecoyManager
 from trapai_core.decoys.api import ApiDecoy
+from trapai_core.decoys.content import file_name
 from trapai_core.evidence import EvidenceStore
 from trapai_core.models import (
     Attribution,
@@ -25,7 +26,7 @@ from trapai_core.pipeline import Analyst, EventFactory
 from trapai_core.sensors import FileSensor, WatchError, best_sensor
 
 from .background import AlreadyRunningError, take_lock
-from .config import Home
+from .config import Home, Suppression
 from .helper import start_helper
 from .notify import Notifier
 
@@ -55,6 +56,30 @@ class Workspace:
         if assessment is None:  # cannot happen: the factory always makes a new id
             raise RuntimeError("duplicate event id")
         return event, assessment, self.notifier(event, assessment)
+
+    def add_file_decoy(self, kind: DecoyType, place: str, label: str = "") -> Decoy:
+        """``place`` is a folder, where the decoy gets an ordinary name, or a new file."""
+        path = Path(place).expanduser()
+        if path.is_dir():
+            path = path / file_name(kind)
+        api = next((d.location for d in self.decoys.active()
+                    if d.decoy_type is DecoyType.API_ENDPOINT), "")
+        return self.decoys.deploy_file(kind, path, label, api_url=api)
+
+    @staticmethod
+    def is_folder(place: str) -> bool:
+        try:
+            path = Path(place).expanduser()
+            return path.is_absolute() and path.is_dir()
+        except (OSError, RuntimeError):  # too long, or the home of an unknown user
+            return False
+
+    def allow(self, event: Event) -> Suppression:
+        """No more alerts for this program and decoy. It is still recorded."""
+        rule = self.home.suppress(event)
+        self.store.audit("local-user", "alert.allowed", event_id=event.event_id,
+                         program=rule.program, script=rule.script, decoy_id=rule.decoy_id)
+        return rule
 
     def close(self) -> None:
         self.store.close()

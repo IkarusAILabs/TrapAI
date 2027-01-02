@@ -203,6 +203,10 @@ def _port(value: int) -> int:
     return ((value & 0xFF) << 8) | ((value >> 8) & 0xFF)
 
 
+def socket_is_mine(local_port: int, remote_port: int) -> bool | None:
+    return None  # not looked up here
+
+
 def socket_owners(local_port: int, remote_port: int) -> set[int]:
     found: set[int] = set()
     # (address family, row size, offsets of local port, remote port and pid)

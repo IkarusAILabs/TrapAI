@@ -127,9 +127,9 @@ def file_holders(device: int, inode: int) -> set[int]:
     return found
 
 
-def socket_owners(local_port: int, remote_port: int) -> set[int]:
-    """Processes owning the loopback TCP socket local_port -> remote_port."""
-    inodes: set[str] = set()
+def _sockets(local_port: int, remote_port: int) -> list[tuple[int, str]]:
+    """User and inode of the TCP sockets local_port -> remote_port. Ended ones are left out."""
+    found: list[tuple[int, str]] = []
     for table in ("/proc/net/tcp", "/proc/net/tcp6"):
         try:
             lines = _read(table, 4 << 20).decode().splitlines()[1:]
@@ -139,8 +139,22 @@ def socket_owners(local_port: int, remote_port: int) -> set[int]:
             fields = line.split()
             if (int(fields[1].rsplit(":", 1)[1], 16) == local_port
                     and int(fields[2].rsplit(":", 1)[1], 16) == remote_port):
-                inodes.add(f"socket:[{fields[9]}]")
-    inodes.discard("socket:[0]")
+                found.append((int(fields[7]), fields[9]))
+    return [item for item in found if item[1] != "0"]
+
+
+def socket_is_mine(local_port: int, remote_port: int) -> bool | None:
+    """Whether this user owns the loopback TCP socket local_port -> remote_port.
+
+    None where the system does not tell.
+    """
+    users = {user for user, _ in _sockets(local_port, remote_port)}
+    return users == {os.getuid()}
+
+
+def socket_owners(local_port: int, remote_port: int) -> set[int]:
+    """Processes owning the loopback TCP socket local_port -> remote_port."""
+    inodes = {f"socket:[{inode}]" for _, inode in _sockets(local_port, remote_port)}
     if not inodes:
         return set()
     found: set[int] = set()

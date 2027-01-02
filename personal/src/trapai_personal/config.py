@@ -88,3 +88,13 @@ class Home:
         config.suppressions.append(rule)
         self.save(config)
         return rule
+
+    def alert_again(self, suppression_id: str) -> Suppression:
+        """Take back an earlier 'allow'."""
+        config = self.load()
+        for rule in config.suppressions:
+            if rule.suppression_id == suppression_id:
+                config.suppressions.remove(rule)
+                self.save(config)
+                return rule
+        raise ConfigError("This program is not allowed any more.")
