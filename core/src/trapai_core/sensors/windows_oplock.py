@@ -406,8 +406,11 @@ class OplockSensor:
         seen: dict[int, processes.Entry],
     ) -> list[processes.Waiter]:
         """Add programs that were paused on this decoy while the first one was examined."""
+        looked = dict(seen)
         for _ in range(_LATE_ROUNDS if opening else 0):
-            late = [w for w in processes.kernel_waiters(processes.snapshot())
+            # Whoever arrives during this look is missed, so it leaves out all threads that
+            # were already waiting when the first one was found.
+            late = [w for w in processes.kernel_waiters(processes.snapshot(), looked)
                     if w.opening and w not in described]
             if late:
                 time.sleep(0.001)

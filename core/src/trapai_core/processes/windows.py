@@ -13,7 +13,7 @@ import sys
 from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..models import ProcessRef
 from .common import MAX_ANCESTORS, is_interpreter, script_from
@@ -40,8 +40,7 @@ _LENGTH_MISMATCH = 0xC0000004
 _QUERY_LIMITED = 0x1000
 
 
-@dataclass(frozen=True)
-class ThreadState:
+class ThreadState(NamedTuple):  # a snapshot makes thousands of these, so keep it light
     state: int  # 5 is waiting
     reason: int  # 0 is Executive: waiting inside the kernel
     switches: int
@@ -56,7 +55,11 @@ class Entry:
     threads: dict[int, ThreadState]
 
 
+_THREAD = struct.Struct("<48xQ8xIII4x")  # thread, context switches, state, reason
+
+
 def snapshot() -> dict[int, Entry]:
+    """Every program and its threads. Its speed matters: see ``sensors/windows_oplock``."""
     size = 1 << 20
     while True:
         buffer = ctypes.create_string_buffer(size)
@@ -68,7 +71,7 @@ def snapshot() -> dict[int, Entry]:
         size = max(size * 2, needed.value + 65536)
     if status:
         raise OSError(f"cannot list processes (status {status:#x})")
-    raw, offset, found = buffer.raw, 0, {}
+    raw, offset, found = ctypes.string_at(buffer, needed.value or size), 0, {}
     while True:
         following, count = struct.unpack_from("<II", raw, offset)
         created, = struct.unpack_from("<q", raw, offset + 32)
@@ -76,12 +79,10 @@ def snapshot() -> dict[int, Entry]:
         pointer, = struct.unpack_from("<Q", raw, offset + 64)
         pid, parent = struct.unpack_from("<QQ", raw, offset + 80)
         name = ctypes.wstring_at(pointer, length // 2) if pointer else ""
-        threads = {}
-        for index in range(count):
-            at = offset + 256 + 80 * index
-            tid, = struct.unpack_from("<Q", raw, at + 48)
-            switches, state, reason = struct.unpack_from("<III", raw, at + 64)
-            threads[tid] = ThreadState(state, reason, switches)
+        begin = offset + 256
+        threads = {
+            tid: ThreadState(state, reason, switches) for tid, switches, state, reason
+            in _THREAD.iter_unpack(raw[begin:begin + _THREAD.size * count])}
         found[pid] = Entry(pid, parent, created, name, threads)
         if not following:
             return found
@@ -235,14 +236,21 @@ class Waiter:
     opening: bool | None  # inside a call that opens a file; None: not allowed to see
 
 
-def kernel_waiters(processes: dict[int, Entry]) -> list[Waiter]:
-    """Threads of other programs that are waiting inside the kernel."""
+def kernel_waiters(
+    processes: dict[int, Entry], before: dict[int, Entry] | None = None,
+) -> list[Waiter]:
+    """Threads of other programs that are waiting inside the kernel.
+
+    With ``before``, leaves out those that were in the same wait in that snapshot.
+    """
     own, found = os.getpid(), []
     for entry in processes.values():
         if entry.pid <= 4 or entry.pid == own:
             continue
+        old = before[entry.pid].threads if before and entry.pid in before else {}
         for tid, thread in entry.threads.items():
-            if thread.state == _WAITING and thread.reason == _EXECUTIVE:
+            if (thread.state == _WAITING and thread.reason == _EXECUTIVE
+                    and old.get(tid) != thread):
                 call = _last_call(tid)
                 opening = None if call is None else call in _OPEN_CALLS
                 found.append(Waiter(entry.pid, tid, thread.switches, opening))
