@@ -46,6 +46,8 @@ Ordinary file notifications do not say who acted, and looking afterwards fails f
 - several suspects but only one continues: named, medium confidence;
 - several continue: all listed as possible, none named.
 
+Several programs can open a decoy at nearly the same time. This is common on Windows 11, where Windows Search opens every new decoy once. All of them are paused and continue together, so TrapAI looks once more just before it lets them go, and takes the lock again as soon as the file is free. One that arrives in the millisecond or two between that last look and the release is missed. While a program keeps the decoy open, the lock cannot be taken. TrapAI then asks Windows every few milliseconds which programs have the file open, and misses those that open it only briefly.
+
 If TrapAI crashes, the lock is dropped at once. If it freezes, Windows sets no time limit, so TrapAI brings its own: a **watchdog** in a separate process.
 
 - The sensor sends a heartbeat. After about 10 missed ones, one per second, the watchdog closes TrapAI, and Windows releases the locks.
@@ -60,7 +62,7 @@ The Windows method reads process and thread details through `NtQuerySystemInform
 |---|---|---|---|---|
 | Linux, local file system | Yes | Yes | Yes | Tested |
 | Linux without lease support | If access times work | Yes | No | Fallback tested on Linux |
-| Windows, 64-bit Intel or AMD | Yes, except while another program keeps the decoy open | Yes | Yes, same user | Tested in CI on Windows Server 2025 and Windows 11, also as a basic user. The Windows 11 machine has an ARM processor and runs the Intel/AMD version of Python. Not tested on Windows 10, on an Intel or AMD desktop, or with antivirus products other than Windows Defender. |
+| Windows, 64-bit Intel or AMD | Yes, except some that open it at nearly the same time as another program, or briefly while another keeps it open | Yes | Yes, same user | Tested in CI on Windows Server 2025 and Windows 11, also as a basic user. The Windows 11 machine has an ARM processor and runs the Intel/AMD version of Python. Not tested on Windows 10, on an Intel or AMD desktop, or with antivirus products other than Windows Defender. |
 | Windows on ARM, with Python for ARM | Expected | Expected | No | Tests pass in CI on Windows 11, without those that need naming. With Python for Intel/AMD, the row above applies. |
 | macOS | If access times work | Yes | No | Tests pass in CI |
 

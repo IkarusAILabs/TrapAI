@@ -21,7 +21,26 @@ Results on 2027-01-01. Each cell is programs named correctly out of opens. Every
 
 Systems: Linux 6.6 with Python 3.13, and Windows Server 2025 (GitHub runner) with Python 3.13. Raw data: `benchmarks/attribution-linux.json` and `benchmarks/attribution-windows.json`.
 
-**Correction.** An earlier version of this page reported no wrong names on Linux. That test ran one monitor on a quiet system. With two monitors, that version named a wrong program in 19 of 142 events. It now takes the name from the kernel's lock table, and the same test gives 0 wrong in 200.
+## Programs that open a decoy at nearly the same time
+
+Question: does TrapAI on Windows miss a program that opens a decoy just before or after another one?
+
+Results on 2027-01-02, with Python 3.13 for Intel/AMD. Each cell is opens missed out of all opens.
+
+| System | Situation | Before the fix | Now |
+|---|---|---|---|
+| Windows 11 | Close together | 98 of 350 | **10 of 350** |
+| Windows 11 | With Windows Search | 2 of 624 | **0 of 647** |
+| Windows Server 2025 | Close together | 37 of 350 | **5 of 350** |
+| Windows Server 2025 | The same test; Windows Search did not open the decoys there | 0 of 1,049 | 0 of 1,074 |
+
+*Close together* means two programs, 0 to 30 ms apart. *With Windows Search* means that 12 new decoys are read one after another, while Windows Search opens each of them once by itself. Old and new version took turns on the same machines. Nothing was reported twice.
+
+Before this fix, TrapAI paused the second program together with the first, but let it go without reporting it. What remains is an instant of a millisecond or two before the first program is let go. A program that opens a decoy only briefly while another one keeps it open is still missed: 47 of 47 in a test shortly before the final version.
+
+**Correction.** The table above says that every open was noticed. That is true for that benchmark, but it never had two programs open the same decoy at once. On Windows 11 this happens by itself, because of Windows Search.
+
+**Earlier correction.** An earlier version of this page reported no wrong names on Linux. That test ran one monitor on a quiet system. With two monitors, that version named a wrong program in 19 of 142 events. It now takes the name from the kernel's lock table, and the same test gives 0 wrong in 200.
 
 What it does not show:
 

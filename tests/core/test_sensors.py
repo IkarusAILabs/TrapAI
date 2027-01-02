@@ -17,6 +17,7 @@ from trapai_core.sensors import WatchError, best_sensor
 from trapai_core.sensors.polling import PollingSensor, access_times_work
 
 KIND = DecoyType.DOCUMENT
+WINDOWS_SEARCH = "SearchProtocolHost"
 
 
 LINUX = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux behaviour")
@@ -24,9 +25,30 @@ LINUX = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux b
 
 @pytest.fixture
 def sensor(need_naming, tmp_path):
+    """The best sensor here, without what Windows Search does.
+
+    Windows 11 opens new files by itself to index them. TrapAI is right to report that, but
+    it can happen at any moment, so the tests leave out openings by exactly that program.
+    """
     item = best_sensor(tmp_path)
+    poll = item.poll
+
+    def poll_others(seconds):
+        end = time.monotonic() + seconds
+        while True:
+            left = max(0, end - time.monotonic())
+            found = [o for o in poll(left) if not by_windows_search(o)]
+            if found or not left:
+                return found
+
+    item.poll = poll_others
     yield item
     item.close()
+
+
+def by_windows_search(observation):
+    who = observation.attribution.process
+    return sys.platform == "win32" and who is not None and who.name == WINDOWS_SEARCH
 
 
 def collect(sensor, seconds=1.0):
@@ -44,18 +66,27 @@ def decoy(tmp_path):
 
 
 def test_names_every_short_lived_reader(sensor, decoy):
-    """The second open matters: re-arming must keep the signal aimed at the sensor."""
+    """The second open matters: re-arming must keep the signal aimed at the sensor.
+
+    On Windows, another program can open files at the same instant. TrapAI then names the
+    reader with less confidence, or lists both. It must never name the wrong one.
+    """
     sensor.watch("d", KIND, decoy)
+    certain = 0
     for _ in range(20):
         child = subprocess.Popen(read_with_program(decoy), stdout=subprocess.PIPE)
         assert child.communicate()[0].strip() == b"hello"  # the reader is not disturbed
         found = sensor.poll(3)
         assert [o.interaction for o in found] == [Interaction.OPENED]
         who = found[0].attribution
-        assert who.status is AttributionStatus.ATTRIBUTED and who.confidence is Confidence.HIGH
-        assert who.process.pid == child.pid and who.process.name == READER
-        assert os.getpid() in [p.pid for p in who.ancestors]
+        if who.status is AttributionStatus.ATTRIBUTED:
+            assert who.process.pid == child.pid and who.process.name == READER
+            assert os.getpid() in [p.pid for p in who.ancestors]
+            certain += who.confidence is Confidence.HIGH
+        else:
+            assert (child.pid, READER) in [(p.pid, p.name) for p in who.candidates]
         time.sleep(0.05)  # the lock is taken again once the reader has closed the file
+    assert certain >= (15 if sys.platform == "win32" else 20)
 
 
 def test_tells_decoys_apart(sensor, tmp_path):
@@ -72,7 +103,60 @@ def test_tells_decoys_apart(sensor, tmp_path):
         name: child.pid for name, child in children.items()}
 
 
-@LINUX  # Windows cannot see these: a documented limit
+@pytest.mark.skipif(sys.platform != "win32", reason="on Linux one can stay unnamed")
+def test_programs_that_open_a_decoy_together_are_noticed(sensor, decoy):
+    """While the first is being named, others can start waiting for the same file.
+
+    An instant remains in which one can slip through, so this allows some misses. Usually 0
+    to 5 of 40 are missed on a slow computer. Without the last look before the release, it
+    would be far more.
+    """
+    sensor.watch("d", KIND, decoy)
+    expected, seen = set(), set()
+    for gap in (0, 0.003, 0.006, 0.01) * 5:
+        children = []
+        for _ in range(2):
+            children.append(subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL))
+            time.sleep(gap)
+        for child in children:
+            child.wait()
+        for found in collect(sensor, 0.2):
+            who = found.attribution
+            seen |= {p.pid for p in (who.process, *who.candidates) if p}
+        expected |= {child.pid for child in children}
+    assert len(expected - seen) <= 8, f"{len(expected - seen)} of {len(expected)} missed"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
+def test_windows_sees_who_joins_while_the_decoy_cannot_be_locked(sensor, decoy):
+    code = "import sys; f=open(sys.argv[1]); print(1, flush=True); input()"
+
+    def hold():
+        child = subprocess.Popen([sys.executable, "-c", code, decoy], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE)
+        child.stdout.readline()
+        return child
+
+    sensor.watch("d", KIND, decoy)
+    first = hold()
+    assert [o.attribution.process.pid for o in collect(sensor, 0.5)] == [first.pid]
+    for _ in range(200):
+        os.stat(decoy)  # looking is not opening
+    second = hold()
+    found = collect(sensor, 0.5)
+    assert [o.attribution.process.pid for o in found] == [second.pid]  # once, not repeatedly
+    assert found[0].attribution.confidence is Confidence.MEDIUM
+    for child in (first, second):
+        child.communicate(b"\n")
+    time.sleep(0.2)
+    third = subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL)
+    third.wait()
+    found = collect(sensor, 0.5)
+    assert [o.attribution.process.pid for o in found] == [third.pid]
+    assert "paused this program" in found[0].attribution.reason  # the lock is back
+
+
+@LINUX  # Windows can miss very short ones: a documented limit
 def test_an_open_while_another_reader_holds_the_file_is_still_detected(sensor, decoy):
     sensor.watch("d", KIND, decoy)
     holder = subprocess.Popen([sys.executable, "-c", "import sys; f=open(sys.argv[1]); input()",
