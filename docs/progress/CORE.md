@@ -8,4 +8,4 @@
 | **C3 Advanced deception** | Fake MCP tools; stateful decoys; scenarios | In progress. MCP over stdio works. Stateful decoys and scenarios not started. |
 | **C4 Enterprise readiness** | Evidence integrity; policy interface; scalable ingestion; encryption at rest | In progress. The first two are done. |
 
-**Known limits:** a burst of opens of one decoy is undercounted; Windows misses opens while another program keeps the decoy open; changes and deletions are seen without the program behind them; routine-software rules cover Linux only and were tested with simulated processes.
+**Known limits:** a burst of opens of one decoy is undercounted; Windows misses brief opens while another program keeps the decoy open, and a few that come at the same moment as another; changes and deletions are seen without the program behind them; routine-software rules cover Linux only and were tested with simulated processes.

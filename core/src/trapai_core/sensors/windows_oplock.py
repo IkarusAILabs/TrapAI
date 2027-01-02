@@ -443,6 +443,8 @@ class OplockSensor:
                 opening = [w for w in opening if processes.still_waiting(w, now)] + joined
                 if joined:  # a starting program opens many files, each for an instant
                     time.sleep(_CONFIRM)
+            # Whoever has moved on by now was not paused by this lock.
+            opening = [w for w in opening if not processes.continued(w)]
         candidates = opening or [w for w in waiting if w.opening is None]
         self._let_go(item)
         released = item.unlocked_since = time.monotonic()
