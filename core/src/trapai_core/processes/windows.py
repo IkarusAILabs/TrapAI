@@ -10,6 +10,7 @@ import ctypes
 import os
 import struct
 import sys
+import threading
 from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -38,12 +39,17 @@ _shell32.CommandLineToArgvW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.
 
 _LENGTH_MISMATCH = 0xC0000004
 _QUERY_LIMITED = 0x1000
+_WAITING, _EXECUTIVE = 5, 0
 
 
 class ThreadState(NamedTuple):  # thousands are made for each snapshot, so keep it light
     state: int  # 5 is waiting
     reason: int  # 0 is Executive: waiting inside the kernel
     switches: int
+
+    @property
+    def waits_in_kernel(self) -> bool:
+        return self.state == _WAITING and self.reason == _EXECUTIVE
 
 
 @dataclass(frozen=True)
@@ -58,20 +64,48 @@ class Entry:
 _THREAD = struct.Struct("<48xQ8xIII4x")  # thread, context switches, state, reason
 
 
-def snapshot() -> dict[int, Entry]:
-    """Every program and its threads. Speed matters: see ``sensors/windows_oplock``."""
-    size = 1 << 20
+_memory = threading.local()
+
+
+def _query() -> bytes:
+    """Every program and thread, as Windows writes it down."""
     while True:
-        buffer = ctypes.create_string_buffer(size)
+        # Kept between calls: a fresh megabyte each time would take longer than the call.
+        buffer = getattr(_memory, "buffer", None) or ctypes.create_string_buffer(1 << 20)
+        _memory.buffer = buffer
         needed = ctypes.c_ulong()
         status = _ntdll.NtQuerySystemInformation(
-            5, buffer, size, ctypes.byref(needed)) & 0xFFFFFFFF
+            5, buffer, len(buffer), ctypes.byref(needed)) & 0xFFFFFFFF
+        if not status:
+            return ctypes.string_at(buffer, needed.value or len(buffer))
         if status != _LENGTH_MISMATCH:
-            break
-        size = max(size * 2, needed.value + 65536)
-    if status:
-        raise OSError(f"cannot list processes (status {status:#x})")
-    raw, offset, found = ctypes.string_at(buffer, needed.value or size), 0, {}
+            raise OSError(f"cannot list processes (status {status:#x})")
+        _memory.buffer = ctypes.create_string_buffer(
+            max(len(buffer) * 2, needed.value + 65536))
+
+
+def paused_threads() -> set[tuple[int, int]]:
+    """Threads waiting inside the kernel, with their context switches. A quick look."""
+    raw, offset, found = _query(), 0, set()
+    while True:
+        following, count = struct.unpack_from("<II", raw, offset)
+        begin = offset + 256
+        found |= {(tid, switches) for tid, switches, state, reason
+                  in _THREAD.iter_unpack(raw[begin:begin + _THREAD.size * count])
+                  if state == _WAITING and reason == _EXECUTIVE}
+        if not following:
+            return found
+        offset += following
+
+
+def paused_in(seen: dict[int, Entry]) -> set[tuple[int, int]]:
+    """The same as ``paused_threads``, from a snapshot."""
+    return {(tid, thread.switches) for entry in seen.values()
+            for tid, thread in entry.threads.items() if thread.waits_in_kernel}
+
+
+def snapshot() -> dict[int, Entry]:
+    raw, offset, found = _query(), 0, {}
     while True:
         following, count = struct.unpack_from("<II", raw, offset)
         created, = struct.unpack_from("<q", raw, offset + 32)
@@ -201,7 +235,6 @@ _kernel32.OpenThread.restype = wintypes.HANDLE
 _ntdll.NtQueryInformationThread.argtypes = [
     wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
 _THREAD_QUERY = 0x0848  # query information (full and limited) and get context
-_WAITING, _EXECUTIVE = 5, 0
 
 
 def _system_call(name: str) -> int | None:
@@ -216,7 +249,7 @@ CAN_SEE_CALLS = bool(_OPEN_CALLS)
 
 
 def current_wait(tid: int) -> tuple[int, int] | None:
-    """What a waiting thread called, and when the wait began. None if it is not known."""
+    """What a waiting thread called, and how long it waits. None if it is not known."""
     handle = _kernel32.OpenThread(_THREAD_QUERY, False, tid)
     if not handle:
         return None
@@ -224,10 +257,15 @@ def current_wait(tid: int) -> tuple[int, int] | None:
         buffer = ctypes.create_string_buffer(24)
         if _ntdll.NtQueryInformationThread(handle, 21, buffer, 24, None):
             return None
-        call, since = struct.unpack("<8xH6xQ", buffer.raw)
-        return call, since
+        call, duration = struct.unpack("<8xH6xQ", buffer.raw)
+        return call, duration
     finally:
         _kernel32.CloseHandle(handle)
+
+
+def is_opening(tid: int) -> bool:
+    wait = current_wait(tid)
+    return wait is not None and wait[0] in _OPEN_CALLS
 
 
 @dataclass(frozen=True)
@@ -252,12 +290,18 @@ def kernel_waiters(
             continue
         old = before.get(entry.pid) if before else None
         for tid, thread in entry.threads.items():
-            if thread.state == _WAITING and thread.reason == _EXECUTIVE and not (
+            if thread.waits_in_kernel and not (
                     old and old.threads.get(tid) == thread):
                 wait = current_wait(tid)
                 opening = None if wait is None else wait[0] in _OPEN_CALLS
                 found.append(Waiter(entry.pid, tid, thread.switches, opening, wait))
     return found
+
+
+def continued(waiter: Waiter) -> bool:
+    """A quick way to see that a thread no longer waits for what it waited for."""
+    now, before = current_wait(waiter.tid), waiter.wait
+    return before is not None and (now is None or now[0] != before[0] or now[1] < before[1])
 
 
 def still_waiting(waiter: Waiter, processes: dict[int, Entry]) -> bool:

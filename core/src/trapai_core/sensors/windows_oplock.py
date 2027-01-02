@@ -96,9 +96,8 @@ _REARM_INTERVAL = 0.02
 _CONFIRM = 0.002  # who still waits after this long is paused, not just busy
 _HEAD_START = 0.0003  # for a released program to finish opening the file
 _SPIN = 0.005  # keep trying to take the lock again without a pause for this long
-# While someone else has the decoy open, look without a pause at first, then every
-# _LOOK_INTERVAL, and in the end every _REARM_INTERVAL.
-_LOOK_CONSTANTLY, _LOOK_OFTEN, _LOOK_INTERVAL = 0.1, 1.0, 0.002
+_LOOK_INTERVAL = 0.002  # while someone else has the decoy open
+_LOOK_OFTEN = 1.0  # for this long; after that, every _REARM_INTERVAL
 _CHECK_INTERVAL = 0.5
 _FREEZE_LIMIT = 10  # missed heartbeats, about one per second
 _HELPER_RETRY = 60.0
@@ -338,9 +337,8 @@ class OplockSensor:
             return  # the request cleared the event: look at every lock again first
         unlocked = [i.unlocked_since for i in self._items.values()
                     if i.handle is None and not i.gone]
-        if unlocked and (ago := time.monotonic() - max(unlocked)) < _LOOK_OFTEN:
-            # Waiting for the event would take 15 ms.
-            time.sleep(0 if ago < _LOOK_CONSTANTLY else _LOOK_INTERVAL)
+        if unlocked and time.monotonic() - max(unlocked) < _LOOK_OFTEN:
+            time.sleep(_LOOK_INTERVAL)  # waiting for the event would take 15 ms
             return
         wait = _REARM_INTERVAL if unlocked else _CHECK_INTERVAL
         _kernel32.WaitForSingleObject(self._event, int(wait * 1000))
@@ -432,8 +430,12 @@ class OplockSensor:
         if opening:
             # Others may have opened it since. They will continue together with the first,
             # so look until nobody new is there, and then release without delay.
-            last, joined = seen, True
-            while joined and time.monotonic() - begin < _FIND_TIMEOUT:
+            last, looked_at = seen, processes.paused_in(seen)
+            while time.monotonic() - begin < _FIND_TIMEOUT:
+                new = processes.paused_threads() - looked_at
+                looked_at |= new
+                if not any(processes.is_opening(tid) for tid, _ in new):
+                    break
                 now = processes.snapshot()
                 joined = [w for w in processes.kernel_waiters(now, last)
                           if w.opening and w not in described]
@@ -493,7 +495,7 @@ class OplockSensor:
             if len(resumed) < len(candidates):
                 seen = processes.snapshot() if hidden else {}
                 resumed = [w for w in candidates if (
-                    processes.current_wait(w.tid) != w.wait if w.wait
+                    processes.continued(w) if w.wait
                     else not processes.still_waiting(w, seen))]
                 if resumed and not settled:
                     settled = now + _SETTLE  # another can resume a moment later
