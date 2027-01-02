@@ -34,7 +34,6 @@ Updated 2027-01-02. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 | Risk or decision | Effect | Plan |
 |---|---|---|
-| Several monitors on one Windows computer name a wrong program in rare cases | Breaks the most important promise | Let monitors take turns, or say "not sure" when another one is running |
 | Windows sensor is only tested on GitHub's machines | It may behave differently on everyday PCs | Item 1 |
 | A Corporate node does not restart by itself | A gap after a crash or freeze | Run it as a system service; document how |
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |

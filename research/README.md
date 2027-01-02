@@ -54,9 +54,26 @@ A scripted agent opened two decoys one after the other. Each run had its own mon
 | 4 | 960 | 904 | 54 | **2** |
 | 8 | 960 | 845 | 112 | **3** |
 
-**Yes, they do.** Windows does not say which monitor a paused program is waiting for. TrapAI goes by who continues when it lets go, and another monitor may let someone go at the same instant. The right program was on the list of possible ones in only 77 of the 166 cases without a name.
+**Yes, they did.** Windows does not say which monitor a paused program is waiting for. TrapAI goes by who continues when it lets go, and another monitor may let someone go at the same instant. The right program was on the list of possible ones in only 77 of the 166 cases without a name.
 
-**Correction.** The first table on this page shows no wrong names on Windows, and the right program always on the list. That holds for its two monitors and 180 busy and 180 quiet opens, but not in general. One computer normally has one monitor. Until this is fixed, do not run several on Windows.
+**Correction.** The first table on this page shows no wrong names on Windows, and the right program always on the list. That holds for its two monitors and 180 busy and 180 quiet opens, but not in general.
+
+**Fixed: monitors now take turns.** Only one at a time lets a program go, while the programs of the others stay paused. Old and new version took turns on the same machines on 2027-01-02. Here every monitor was a separate program with its own decoy and its own reader, as in real use, and that was harder on the old version:
+
+| System | Monitors | Version | Opens | Named correctly | Only listed as possible, or unknown | **Named wrongly** | Program held, median |
+|---|---|---|---|---|---|---|---|
+| Windows 11 | 1 | Before | 120 | 120 | 0 | 0 | 14 ms |
+| Windows 11 | 1 | Now | 120 | **120** | 0 | 0 | 14 ms |
+| Windows 11 | 4 | Before | 480 | 329 | 115 | **36** | 38 ms |
+| Windows 11 | 4 | Now | 480 | **480** | 0 | **0** | 75 ms |
+| Windows 11 | 8 | Before | 960 | 435 | 463 | **62** | 54 ms |
+| Windows 11 | 8 | Now | 960 | **960** | 0 | **0** | 230 ms |
+| Windows Server 2025 | 4 | Before | 480 | 373 | 107 | 0 | 27 ms |
+| Windows Server 2025 | 4 | Now | 480 | **480** | 0 | 0 | 23 ms |
+| Windows Server 2025 | 8 | Before | 960 | 405 | 555 | 0 | 49 ms |
+| Windows Server 2025 | 8 | Now | 960 | **960** | 0 | 0 | 127 ms |
+
+The cost: with many monitors, a program that opens a decoy waits longer. With one monitor nothing changes, and Windows Server named all 120 of 120 in both versions. Eight monitors *inside one program* still left 11 of 480 opens without a name, none wrong. TrapAI does not run that way.
 
 What the attribution measurements do not show:
 

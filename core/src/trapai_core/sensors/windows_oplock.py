@@ -13,6 +13,9 @@ program and Windows Search. All of them are paused, and all continue together. T
 therefore looks once more right before it lets them go, and takes the lock again as soon
 as the file is free. Until then it asks Windows which programs have the file open.
 
+Other TrapAI monitors on the same computer pause programs too. They take turns, so that
+only one of them lets a program go at a time (see ``windows_turn``).
+
 Listing a folder or reading a file's size and dates does not trigger it.
 
 Changes and deletion are found by comparing file details, as the polling sensor
@@ -30,7 +33,6 @@ from __future__ import annotations
 import ctypes
 import os
 import queue
-import random
 import struct
 import sys
 import tempfile
@@ -53,6 +55,7 @@ from ..models import (
 from ..processes import windows as processes
 from . import windows_watchdog
 from .base import SensorCapabilities, StartHelper, WatchError
+from .windows_turn import Turn
 
 _kernel32: Any = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
 _get_last_error: Any = ctypes.get_last_error  # type: ignore[attr-defined]
@@ -91,7 +94,7 @@ _IO_PENDING, _STATUS_PENDING = 997, 0x103
 _FIND_TIMEOUT = 0.25  # longest time an opener is held while being identified
 _RESUME_TIMEOUT = 0.1
 _SETTLE = 0.005
-_SPREAD = 0.04
+_TURN_TIMEOUT = 1.0  # longest wait for other monitors, much less than _FREEZE_LIMIT
 _REARM_INTERVAL = 0.02
 _CONFIRM = 0.002  # who still waits after this long is paused, not just busy
 _HEAD_START = 0.0003  # for a released program to finish opening the file
@@ -193,6 +196,7 @@ class OplockSensor:
         self._failure: BaseException | None = None
         self._next_check = 0.0
         self._granted = False
+        self._turn = Turn()
         self._start_helper = start_helper
         self._helper: Any = None
         self._next_helper = 0.0
@@ -274,12 +278,13 @@ class OplockSensor:
     def _main(self) -> None:
         try:
             while not self._stopping:
-                self._turn()
+                self._round()
         except BaseException as exc:
             self._failure = exc
         finally:
             for item in self._items.values():
                 self._let_go(item)
+            self._turn.close()
             # Only now: until every lock is released, a freeze could still block others.
             if self._helper:
                 self._helper.terminate()
@@ -312,7 +317,7 @@ class OplockSensor:
     def _beat(self) -> None:
         _kernel32.SetEvent(self._heartbeat)
 
-    def _turn(self) -> None:
+    def _round(self) -> None:
         self._beat()
         _kernel32.ResetEvent(self._event)
         self._run_commands()
@@ -407,8 +412,19 @@ class OplockSensor:
             item.known |= new
 
     def _identify(self, item: _Watched) -> None:
-        """Someone is paused on this decoy: name them, then let them go."""
-        stamp, begin = utc_now(), time.monotonic()
+        """Someone is paused on this decoy: wait for our turn, name them, let them go."""
+        stamp, paused = utc_now(), time.monotonic()
+        our_turn = self._turn.take(_TURN_TIMEOUT)
+        try:
+            self._name_and_let_go(item, stamp, paused, our_turn)
+        finally:
+            if our_turn:
+                self._turn.give_back()
+
+    def _name_and_let_go(
+        self, item: _Watched, stamp: str, paused: float, our_turn: bool,
+    ) -> None:
+        begin = time.monotonic()
         while True:
             seen = processes.snapshot()
             waiting = processes.kernel_waiters(seen)
@@ -421,11 +437,6 @@ class OplockSensor:
             if opening or time.monotonic() - begin > _FIND_TIMEOUT:
                 break
         described = {w: self._describe(w, seen) for w in opening}
-        if len({w.pid for w in opening}) > 1:
-            # Another monitor may have paused one of these and be about to let it go. An
-            # unpredictable wait keeps both from doing so at once, so that only the
-            # program paused by this lock continues when this lock is released.
-            time.sleep(random.uniform(0, _SPREAD))
         if opening:
             # Others may have opened it since. They will continue together with the first,
             # so look until nobody new is there, and then release without delay.
@@ -449,10 +460,10 @@ class OplockSensor:
         self._let_go(item)
         released = item.unlocked_since = time.monotonic()
         resumed = self._continue_watching(item, candidates)
-        held = round((released - begin) * 1000, 1)
+        held = round((released - paused) * 1000, 1)
         item.known = {w.pid for w in resumed}
         self._emit(item, Interaction.OPENED, "open",
-                   self._explain(opening, resumed, described, seen, held), stamp)
+                   self._explain(opening, resumed, described, seen, held, our_turn), stamp)
 
     def _continue_watching(
         self, item: _Watched, candidates: list[processes.Waiter],
@@ -501,6 +512,7 @@ class OplockSensor:
     def _explain(
         opening: list[processes.Waiter], resumed: list[processes.Waiter],
         described: dict[processes.Waiter, Any], seen: dict[int, processes.Entry], held: float,
+        our_turn: bool = True,
     ) -> Attribution:
         """Name a program only if it is the only one that fits.
 
@@ -509,6 +521,14 @@ class OplockSensor:
         is named.
         """
         programs = {w.pid: w for w in resumed}
+        if opening and not our_turn:
+            return Attribution(
+                AttributionStatus.AMBIGUOUS, _METHOD,
+                "One of these programs opened the decoy. TrapAI could not find out which one, "
+                "because another program kept it from taking its turn. That can be another "
+                "TrapAI monitor that is very busy or frozen.", Confidence.LOW,
+                candidates=tuple(
+                    processes.describe(seen[pid]) for pid in sorted({w.pid for w in opening}))[:16])
         if opening and len(programs) == 1:
             waiter = next(iter(programs.values()))
             alone = len({w.pid for w in opening}) == 1

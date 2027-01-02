@@ -196,8 +196,13 @@ def test_the_sensor_recovers_after_a_long_reader(sensor, decoy):
 def test_looking_without_opening_is_not_reported(sensor, decoy):
     sensor.watch("d", KIND, decoy)
     code = "import os,sys; os.stat(sys.argv[1]); os.listdir(os.path.dirname(sys.argv[1]))"
-    subprocess.run([sys.executable, "-c", code, decoy], check=True)
-    assert collect(sensor) == []
+    child = subprocess.Popen([sys.executable, "-c", code, decoy])
+    assert child.wait(20) == 0
+    # If another program was active as well, Windows Search is only listed as possible.
+    assert [o for o in collect(sensor) if not (
+        sys.platform == "win32"
+        and WINDOWS_SEARCH in [p.name for p in o.attribution.candidates]
+        and child.pid not in [p.pid for p in o.attribution.candidates])] == []
 
 
 @LINUX
@@ -298,6 +303,75 @@ def test_a_second_monitor_never_causes_a_wrong_name(tmp_path, need_naming):
         relay.wait()
         for watcher, _, _ in pairs:
             watcher.close()
+
+
+WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
+
+# Opens its own decoy again and again, and says for each open what TrapAI made of it.
+MONITOR_WITH_READER = """
+import subprocess, sys, time
+from pathlib import Path
+from trapai_core.models import DecoyType
+from trapai_core.sensors import best_sensor
+path = Path(sys.argv[1])
+path.write_text("x")
+sensor = best_sensor(path.parent)
+sensor.watch("d", DecoyType.DOCUMENT, path)
+print("ready", flush=True)
+sys.stdin.readline()
+for _ in range(int(sys.argv[2])):
+    child = subprocess.Popen(["cmd", "/c", "type", str(path)], stdout=subprocess.DEVNULL)
+    found = [o.attribution for o in sensor.poll(5)]
+    child.wait()
+    found = [a for a in found if not (a.process and a.process.name == "SearchProtocolHost")]
+    named = {a.process.pid for a in found if a.process}
+    listed = {p.pid for a in found for p in a.candidates}
+    print("right" if named == {child.pid} else "WRONG" if named else
+          "listed" if child.pid in listed else "unnamed" if found else "missed", flush=True)
+    time.sleep(0.02)
+sensor.close()
+"""
+
+
+@WINDOWS
+def test_several_monitors_never_name_each_others_programs(need_naming, tmp_path):
+    monitors = [subprocess.Popen(
+        [sys.executable, "-c", MONITOR_WITH_READER, tmp_path / f"{i}.txt", "15"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        env=os.environ | {"PYTHONPATH": os.pathsep.join(sys.path)}) for i in range(4)]
+    for monitor in monitors:
+        assert monitor.stdout.readline().strip() == "ready"
+    for monitor in monitors:
+        monitor.stdin.write("go\n")
+        monitor.stdin.flush()
+    results = [line for m in monitors for line in m.communicate(timeout=60)[0].split()]
+    assert len(results) == 60 and "WRONG" not in results, results
+    assert results.count("right") >= 50, results
+
+
+@WINDOWS
+def test_without_its_turn_a_monitor_names_nobody(sensor, decoy):
+    from trapai_core.sensors.windows_turn import Turn
+
+    sensor.watch("d", KIND, decoy)
+    other = Turn()  # held by this thread, while the sensor has its own
+    assert other.take(1)
+    try:
+        child = subprocess.Popen(read_with_program(decoy), stdout=subprocess.PIPE)
+        assert child.communicate(timeout=10)[0].strip() == b"hello"  # let go all the same
+        found = [o.attribution for o in collect(sensor, 2)]
+        assert found and all(who.process is None for who in found)
+        assert child.pid in [p.pid for who in found for p in who.candidates]
+    finally:
+        other.give_back()
+        other.close()
+    for _ in range(3):  # its turn again: Windows Search may get in the way once
+        child = subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL)
+        child.wait()
+        if child.pid in [o.attribution.process.pid for o in collect(sensor)
+                         if o.attribution.process]:
+            return
+    pytest.fail("the monitor did not name anyone after it got its turn again")
 
 
 @LINUX
