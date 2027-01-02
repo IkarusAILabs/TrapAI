@@ -253,3 +253,36 @@ def still_waiting(waiter: Waiter, processes: dict[int, Entry]) -> bool:
     entry = processes.get(waiter.pid)
     thread = entry.threads.get(waiter.tid) if entry else None
     return thread is not None and thread.switches == waiter.switches
+
+
+def _switches(handle: int | None) -> int | None:
+    """How often this one thread has been given a processor. None if Windows won't say."""
+    buffer = ctypes.create_string_buffer(80)
+    if not handle or _ntdll.NtQueryInformationThread(handle, 40, buffer, 80, None):
+        return None
+    return int(struct.unpack_from("<I", buffer.raw, 64)[0])
+
+
+class PausedThreads:
+    """Tells which of these threads have continued, without listing every program.
+
+    Listing takes milliseconds. This takes a fraction of one, which matters because a
+    decoy is unwatched until TrapAI holds its lock again.
+    """
+
+    def __init__(self, waiters: list[Waiter]) -> None:
+        self._waiters = waiters
+        self._handles = {w: _kernel32.OpenThread(_THREAD_QUERY, False, w.tid) for w in waiters}
+        self._quick = all(_switches(h) is not None for h in self._handles.values())
+
+    def continued(self) -> list[Waiter]:
+        if self._quick:
+            return [w for w, h in self._handles.items() if _switches(h) != w.switches]
+        now = snapshot()
+        return [w for w in self._waiters if not still_waiting(w, now)]
+
+    def close(self) -> None:
+        for handle in self._handles.values():
+            if handle:
+                _kernel32.CloseHandle(handle)
+        self._handles = {}

@@ -250,6 +250,28 @@ def test_polling_detects_read_change_and_deletion(tmp_path, decoy):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
+def test_a_program_that_arrives_while_another_is_identified_is_not_lost(
+        sensor, decoy, monkeypatch):
+    """Windows Search often opens a new file. A second program must not hide behind it."""
+    late, describe = [], type(sensor)._describe
+
+    def slowly(waiter, seen):
+        if not late:
+            late.append(subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL))
+            time.sleep(1)  # long enough for it to be paused as well
+        return describe(waiter, seen)
+
+    monkeypatch.setattr(type(sensor), "_describe", staticmethod(slowly))
+    sensor.watch("d", KIND, decoy)
+    first = subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL)
+    found = [o.attribution for o in collect(sensor, 3)]
+    first.wait()
+    late[0].wait()
+    assert {first.pid, late[0].pid} <= {
+        p.pid for a in found for p in (a.process, *a.candidates) if p}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
 def test_windows_does_not_guess(monkeypatch, tmp_path):
     from trapai_core.processes import windows
     from trapai_core.processes.windows import Entry, Waiter

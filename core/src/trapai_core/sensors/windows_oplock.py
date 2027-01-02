@@ -5,8 +5,10 @@ How it works
 TrapAI holds a *batch opportunistic lock* (oplock) on each decoy. When another
 program opens the file, Windows pauses that call and tells TrapAI. The paused
 program cannot exit, so there is time to find it: one of its threads is waiting
-in the kernel inside ``NtCreateFile`` or ``NtOpenFile``. TrapAI then closes its
-handle, which lets the program continue, and checks which thread resumed.
+in the kernel inside ``NtCreateFile`` or ``NtOpenFile``. Others that open the decoy
+meanwhile are paused too, so TrapAI looks again before it lets go. It then closes
+its handle, which lets them continue, checks which threads resumed, and takes the
+lock back at once: until then, it would not notice another open.
 
 Listing a folder or reading a file's size and dates does not trigger it.
 
@@ -82,6 +84,8 @@ _RESUME_TIMEOUT = 0.1
 _SETTLE = 0.005
 _SPREAD = 0.04
 _REARM_INTERVAL = 0.02
+_EAGER = 0.05  # after an open, try every millisecond for this long to take the lock back
+_LATE_ROUNDS = 3
 _CHECK_INTERVAL = 0.5
 _FREEZE_LIMIT = 10  # missed heartbeats, about one per second
 _HELPER_RETRY = 60.0
@@ -103,6 +107,8 @@ class _Watched:
     handle: int | None = None
     lock: _Overlapped = field(default_factory=_Overlapped)
     gone: bool = False
+    eager: float = 0.0  # until then, try to take the lock back without pause
+    reported: frozenset[tuple[int, int]] = frozenset()  # threads in the last report
 
 
 def _request(path: Path, event: int, lock: _Overlapped) -> int | None:
@@ -288,7 +294,10 @@ class OplockSensor:
                 granted = self._arm(item) or granted
         if granted:
             return  # the request cleared the event: look at every lock again first
-        unarmed = any(i.handle is None and not i.gone for i in self._items.values())
+        unarmed = [i for i in self._items.values() if i.handle is None and not i.gone]
+        if any(time.monotonic() < i.eager for i in unarmed):
+            time.sleep(0.001)  # waiting for the event would take up to 16 ms
+            return
         wait = _REARM_INTERVAL if unarmed else _CHECK_INTERVAL
         _kernel32.WaitForSingleObject(self._event, int(wait * 1000))
 
@@ -358,6 +367,7 @@ class OplockSensor:
             if opening or time.monotonic() - begin > _FIND_TIMEOUT:
                 break
         described = {w: self._describe(w, seen) for w in opening}
+        opening = self._with_latecomers(opening, described, seen)
         if len({w.pid for w in opening}) > 1:
             # Another monitor may have paused one of these and be about to let it go. An
             # unpredictable wait keeps both from doing so at once, so that only the
@@ -365,22 +375,51 @@ class OplockSensor:
             time.sleep(random.uniform(0, _SPREAD))
             now = processes.snapshot()
             opening = [w for w in opening if processes.still_waiting(w, now)]
+            opening = self._with_latecomers(opening, described, seen)
         candidates = opening or [w for w in waiting if w.opening is None]
+        paused, resumed = processes.PausedThreads(candidates), []
         self._let_go(item)
         released = time.monotonic()
-        resumed: list[processes.Waiter] = []
-        while candidates and not resumed and time.monotonic() - released < _RESUME_TIMEOUT:
-            now = processes.snapshot()
-            resumed = [w for w in candidates if not processes.still_waiting(w, now)]
-            if not resumed:
-                time.sleep(0.001)
-        if resumed and len(resumed) < len(opening):  # another can resume a moment later
-            time.sleep(_SETTLE)
-            now = processes.snapshot()
-            resumed = [w for w in opening if not processes.still_waiting(w, now)]
+        recent = item.reported if begin < item.eager else frozenset()
+        item.eager = released + _EAGER
+        try:
+            while candidates and not resumed and time.monotonic() - released < _RESUME_TIMEOUT:
+                resumed = paused.continued()
+                if not resumed:
+                    time.sleep(0.0005)
+            if resumed and len(resumed) < len(opening):  # another can resume a moment later
+                settled = time.monotonic() + _SETTLE
+                while len(resumed) < len(opening) and time.monotonic() < settled:
+                    time.sleep(0.0005)
+                    resumed = paused.continued()
+        finally:
+            paused.close()
+        item.reported = frozenset((w.pid, w.tid) for w in resumed)
+        if item.reported and item.reported <= recent:
+            return  # the lock was back before these had finished the same open
         held = round((released - begin) * 1000, 1)
         self._emit(item, Interaction.OPENED, "open",
                    self._explain(opening, resumed, described, seen, held), stamp)
+
+    def _with_latecomers(
+        self, opening: list[processes.Waiter], described: dict[processes.Waiter, Any],
+        seen: dict[int, processes.Entry],
+    ) -> list[processes.Waiter]:
+        """Add programs that were paused on this decoy while the first one was examined."""
+        for _ in range(_LATE_ROUNDS if opening else 0):
+            late = [w for w in processes.kernel_waiters(processes.snapshot())
+                    if w.opening and w not in described]
+            if late:
+                time.sleep(0.001)
+                now = processes.snapshot()
+                late = [w for w in late if processes.still_waiting(w, now)]
+            if not late:
+                break
+            for waiter in late:
+                seen[waiter.pid] = now[waiter.pid]
+                described[waiter] = self._describe(waiter, seen)
+            opening = [*opening, *late]
+        return opening
 
     @staticmethod
     def _describe(waiter: processes.Waiter, seen: dict[int, processes.Entry]) -> Any:

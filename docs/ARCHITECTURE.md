@@ -46,6 +46,8 @@ Ordinary file notifications do not say who acted, and looking afterwards fails f
 - several suspects but only one continues: named, medium confidence;
 - several continue: all listed as possible, none named.
 
+Two short gaps remain in which another open can be missed. Programs that open the decoy while TrapAI identifies the first one are paused too, so TrapAI looks for them once more before it releases the lock; one that arrives during that last look can slip through. After the release, TrapAI needs a moment to take the lock back. It cannot do so while a program still has the decoy open.
+
 If TrapAI crashes, the lock is dropped at once. If it freezes, Windows sets no time limit, so TrapAI brings its own: a **watchdog** in a separate process.
 
 - The sensor sends a heartbeat. After about 10 missed ones, one per second, the watchdog closes TrapAI, and Windows releases the locks.
