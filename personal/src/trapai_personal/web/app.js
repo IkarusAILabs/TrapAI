@@ -13,13 +13,14 @@ const ADDABLE = ["document", "credential", "database_records", "canary_file"];
 const state = {
   view: "alerts", data: null, seen: "", chosen: null, alert: null, routine: false,
   computer: null, check: null, busy: false, ended: false,
+  stale: false, draft: { kind: ADDABLE[0], place: "" },
 };
 const $ = (id) => document.getElementById(id);
 
 function make(tag, options = {}, ...children) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(options)) {
-    if (name === "click" || name === "change" || name === "submit") node.addEventListener(name, value);
+    if (["click", "change", "input", "submit"].includes(name)) node.addEventListener(name, value);
     else if (name === "class") node.className = value;
     else if (value === true) node.setAttribute(name, "");
     else if (value !== false && value !== null) node.setAttribute(name, value);
@@ -79,12 +80,12 @@ function say(text, bad = false) {
 async function refresh() {
   const data = await call("overview");
   const text = JSON.stringify(data);
-  if (text === state.seen) return;
-  const first = !state.data;
-  Object.assign(state, { data, seen: text });
-  drawWatch();
-  // Typing in a form must not be interrupted. Only the list of decoys would change there.
-  if (first || state.view !== "decoys" || !document.activeElement.closest("form")) draw();
+  if (text !== state.seen) {
+    Object.assign(state, { data, seen: text, stale: true });
+    drawWatch();
+  }
+  // Typing must not be interrupted. The rest of the view then waits until it is over.
+  if (state.stale && !document.activeElement?.closest("main form")) draw();
 }
 
 // Run something the user asked for, and say how it went.
@@ -136,6 +137,7 @@ function drawWatch() {
 
 function draw() {
   if (state.ended || !state.data) return;
+  state.stale = false;
   const focus = document.activeElement?.dataset?.id;
   const views = { alerts: drawAlerts, decoys: drawDecoys, computer: drawComputer };
   $("main").replaceChildren(views[state.view]());
@@ -227,8 +229,14 @@ async function open(id) {
 
 function drawDecoys() {
   const { decoys, allowed } = state.data;
-  const kind = make("select", { required: true }, ADDABLE.map((name) => make("option", { value: name }, KINDS[name])));
-  const place = make("input", { required: true, placeholder: "~/Documents", autocomplete: "off", spellcheck: "false" });
+  const { draft } = state; // drawing again must not lose what was typed
+  const kind = make("select", { required: true, change: () => { draft.kind = kind.value; } }, ADDABLE.map((name) => make("option", { value: name }, KINDS[name])));
+  const place = make("input", {
+    required: true, placeholder: "~/Documents", autocomplete: "off", spellcheck: "false",
+    input: () => { draft.place = place.value; },
+  });
+  kind.value = draft.kind;
+  place.value = draft.place;
   return make("div", { class: "stack" },
     make("section", { class: "card" },
       make("h2", {}, "Add a decoy"),
@@ -237,7 +245,7 @@ function drawDecoys() {
         class: "row",
         submit: async (event) => {
           event.preventDefault();
-          if (await act("add-decoy", { kind: kind.value, place: place.value })) { place.blur(); draw(); }
+          if (await act("add-decoy", { kind: kind.value, place: place.value })) { draft.place = ""; draw(); }
         },
       },
       make("label", {}, "What", kind),
