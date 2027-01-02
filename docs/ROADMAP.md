@@ -27,8 +27,7 @@ Updated 2027-01-02. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 1. Try the Windows sensor on everyday Windows 10 and 11 PCs, with other antivirus software, OneDrive and sleep, using [this check](WINDOWS_CHECK.md). It passes on GitHub's Windows 11 machine.
 2. A macOS sensor that names programs (Endpoint Security).
 3. More measurements with the [scenario runner](../research/README.md#scenarios-with-agents): more models and agents, misleading instructions, and agents that can run commands, in a virtual machine.
-4. A Personal dashboard.
-5. MCP decoys on Corporate nodes, over HTTP.
+4. MCP decoys on Corporate nodes, over HTTP.
 
 ## Risks and open decisions
 

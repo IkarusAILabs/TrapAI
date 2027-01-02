@@ -12,13 +12,13 @@ from pathlib import Path
 
 from trapai_core.correlation import Assessment
 from trapai_core.decoys import DecoyError
-from trapai_core.decoys.content import FILE_TYPES, file_name
+from trapai_core.decoys.content import FILE_TYPES
 from trapai_core.decoys.mcp import McpDecoy
 from trapai_core.models import DecoyType, Event
 from trapai_core.security import InsecureStorageError
 from trapai_core.sensors import WatchError, best_sensor
 
-from . import background, discovery, render
+from . import background, discovery, history, render
 from .config import ConfigError, Home
 from .helper import start_helper
 from .notify import can_notify, forget_desktop, send_desktop
@@ -92,12 +92,7 @@ def cmd_decoy(args: argparse.Namespace, home: Home) -> int:
             if not args.path:
                 say("Say where to put it, for example: trapai decoy add document ~/Documents")
                 return 2
-            path = Path(args.path).expanduser()
-            if path.is_dir():
-                path = path / file_name(kind)
-            api = next((d.location for d in manager.active()
-                        if d.decoy_type is DecoyType.API_ENDPOINT), "")
-            decoy = manager.deploy_file(kind, path, args.label or "", api_url=api)
+            decoy = workspace.add_file_decoy(kind, args.path, args.label or "")
         elif kind is DecoyType.API_ENDPOINT:
             decoy = manager.register_service(
                 kind, f"http://127.0.0.1:{_free_port()}", args.label or "Payments service")
@@ -227,48 +222,13 @@ def cmd_status(args: argparse.Namespace, home: Home) -> int:
     return 0
 
 
-def _pair(workspace: Workspace, event_id: str) -> tuple[Event, Assessment] | None:
-    record = workspace.store.get(event_id)
-    if record is None or record.kind != "event" or record.payload is None:
-        return None
-    event = Event.from_dict(record.payload)
-    for item in workspace.store.records("assessment"):
-        if item.payload and item.payload["event_id"] == event_id:
-            return event, _assessment(item.payload)
-    return None
-
-
-def _assessment(data: dict) -> Assessment:  # type: ignore[type-arg]
-    from trapai_core.correlation import Indicator, Level
-    from trapai_core.models import Confidence, Inference
-    from trapai_core.policy import PolicyContext, PolicyResult
-
-    return Assessment(**{
-        **data,
-        "level": Level(data["level"]),
-        "indicators": tuple(Indicator(**i) for i in data["indicators"]),
-        "policy": PolicyContext(**{**data["policy"],
-                                   "result": PolicyResult(data["policy"]["result"])}),
-        "inferences": tuple(
-            Inference(i["statement"], i["basis"], Confidence(i["confidence"]))
-            for i in data["inferences"]),
-        "limitations": tuple(data["limitations"]),
-    })
-
-
 def cmd_alerts(args: argparse.Namespace, home: Home) -> int:
     workspace = Workspace(home)
     try:
-        levels = {i.payload["event_id"]: i.payload["level"]
-                  for i in workspace.store.records("assessment") if i.payload}
         shown = 0
-        for record in workspace.store.records("event", limit=args.limit):
-            if record.payload is None:
-                continue
-            level = levels.get(record.record_id, "?")
+        for event, level in history.recent(workspace.store, args.limit):
             if level == "informational" and not args.all:
                 continue
-            event = Event.from_dict(record.payload)
             say(f"{event.timestamp[:19]}Z  {level:13} {render.headline(event)}\n"
                 f"    trapai show {event.event_id}")
             shown += 1
@@ -282,7 +242,7 @@ def cmd_alerts(args: argparse.Namespace, home: Home) -> int:
 def cmd_show(args: argparse.Namespace, home: Home) -> int:
     workspace = Workspace(home)
     try:
-        pair = _pair(workspace, args.event_id)
+        pair = history.find(workspace.store, args.event_id)
         if pair is None:
             say("No such alert, or its content was deleted.")
             return 1
@@ -300,14 +260,12 @@ def cmd_show(args: argparse.Namespace, home: Home) -> int:
 def cmd_allow(args: argparse.Namespace, home: Home) -> int:
     workspace = Workspace(home)
     try:
-        pair = _pair(workspace, args.event_id)
+        pair = history.find(workspace.store, args.event_id)
         if pair is None:
             say("No such alert, or its content was deleted.")
             return 1
         event = pair[0]
-        rule = home.suppress(event)
-        workspace.store.audit("local-user", "alert.allowed", event_id=event.event_id,
-                              program=rule.program, script=rule.script, decoy_id=rule.decoy_id)
+        rule = workspace.allow(event)
         what = rule.script or rule.program
         say(f"You will no longer be alerted when {what} uses this decoy. It is still recorded.")
         if event.attribution.process and not rule.script:
@@ -362,6 +320,27 @@ def cmd_verify(args: argparse.Namespace, home: Home) -> int:
         say(f"Warning: {text}")
     say("The history is intact." if result.ok else "The history was changed or damaged.")
     return 0 if result.ok else 1
+
+
+def cmd_dashboard(args: argparse.Namespace, home: Home) -> int:
+    from .dashboard import Dashboard
+
+    home.load()  # says what to do if TrapAI is not set up
+    with Dashboard(home) as dashboard:
+        for name in ("SIGTERM", "SIGBREAK"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), lambda *_: dashboard.stop())
+        say("The dashboard runs on this computer only. Press Ctrl+C to close it.\n"
+            "Closing it does not stop TrapAI from watching.")
+        opened = False if args.no_browser else dashboard.open_browser()
+        if not opened:
+            say(f"Open this address in your browser. It works once:\n  {dashboard.link}")
+        try:
+            dashboard.wait()
+        except KeyboardInterrupt:
+            pass
+    say("Dashboard closed.")
+    return 0
 
 
 def cmd_export(args: argparse.Namespace, home: Home) -> int:
@@ -458,6 +437,8 @@ def parser() -> argparse.ArgumentParser:
     show.add_argument("event_id")
     show.add_argument("--json", action="store_true")
     add("allow", cmd_allow, "Stop alerts for this program and decoy").add_argument("event_id")
+    add("dashboard", cmd_dashboard, "See alerts and manage decoys in your browser").add_argument(
+        "--no-browser", action="store_true", help="only print the address")
     add("discover", cmd_discover, "Find AI agents and MCP servers on this computer")
     add("mcp-decoy", cmd_mcp, "Run a decoy MCP server (started by an AI application)"
         ).add_argument("decoy_id")

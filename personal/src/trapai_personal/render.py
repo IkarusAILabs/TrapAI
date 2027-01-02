@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from trapai_core.correlation import Assessment, Level
 from trapai_core.decoys import Decoy
 from trapai_core.models import (
@@ -75,38 +77,54 @@ def recommendation(event: Event, assessment: Assessment) -> str:
             "folder? If yes, you can allow it. If not, review what the program was doing.")
 
 
-def alert(event: Event, assessment: Assessment, decoy: Decoy | None = None) -> str:
+@dataclass(frozen=True)
+class Explanation:
+    """One alert in plain words. The terminal and the dashboard both show this."""
+
+    headline: str
+    facts: tuple[tuple[str, str], ...]
+    why: tuple[str, ...]
+    thinks: tuple[str, ...]
+    keep_in_mind: tuple[str, ...]
+    what_to_do: str
+    can_allow: bool
+
+
+def explain(event: Event, assessment: Assessment, decoy: Decoy | None = None) -> Explanation:
     local = parse_time(event.timestamp).astimezone()
     process = event.attribution.process
-    lines = [
-        headline(event),
-        "",
-        f"  Program:     {who(event)}",
-    ]
+    facts = [("Program", who(event))]
     if process and process.exe:
-        lines.append(f"  Location:    {process.exe}")
-    lines += [
-        f"  Decoy:       {decoy.label if decoy else event.resource_id}",
-        f"  Where:       {event.resource_id}",
-        f"  When:        {local:%d %b %Y, %H:%M:%S}",
-        f"  Importance:  {assessment.level.value}",
-        f"  Sure who?    {_CONFIDENCE[event.confidence]}. {event.attribution.reason}",
+        facts.append(("Location", process.exe))
+    facts += [
+        ("Decoy", decoy.label if decoy else event.resource_id),
+        ("Where", event.resource_id),
+        ("When", f"{local:%d %b %Y, %H:%M:%S}"),
+        ("Importance", assessment.level.value),
+        ("Sure who?", f"{_CONFIDENCE[event.confidence]}. {event.attribution.reason}"),
     ]
     if event.self_reported_client:
-        lines.append(f"  It calls itself: {event.self_reported_client!r} (not verified)")
-    lines += ["", "Why you are seeing this"]
-    if assessment.benign_explanation:
-        lines.append(f"  - {assessment.benign_explanation}")
-    lines += [f"  - {i.statement}" for i in assessment.indicators]
-    if assessment.inferences:
-        lines += ["", "What TrapAI thinks (not proven)"]
-        lines += [f"  - {i.statement} Confidence: {i.confidence.value}. Based on: {i.basis}"
-                  for i in assessment.inferences]
-    lines += ["", "Keep in mind"]
-    lines += [f"  - {text}" for text in assessment.limitations]
-    lines += ["", "What to do", f"  {recommendation(event, assessment)}",
-              f"  Details: trapai show {event.event_id}",]
-    if process and process.exe and not assessment.benign_explanation:
+        facts.append(("It calls itself", f"{event.self_reported_client!r} (not verified)"))
+    benign = (assessment.benign_explanation,) if assessment.benign_explanation else ()
+    return Explanation(
+        headline(event), tuple(facts),
+        why=(*benign, *(i.statement for i in assessment.indicators)),
+        thinks=tuple(f"{i.statement} Confidence: {i.confidence.value}. Based on: {i.basis}"
+                     for i in assessment.inferences),
+        keep_in_mind=assessment.limitations,
+        what_to_do=recommendation(event, assessment),
+        can_allow=bool(process and process.exe and not assessment.benign_explanation))
+
+
+def alert(event: Event, assessment: Assessment, decoy: Decoy | None = None) -> str:
+    it = explain(event, assessment, decoy)
+    lines = [it.headline, "", *(f"  {name + ':':12} {text}" for name, text in it.facts)]
+    lines += ["", "Why you are seeing this", *(f"  - {text}" for text in it.why)]
+    if it.thinks:
+        lines += ["", "What TrapAI thinks (not proven)", *(f"  - {text}" for text in it.thinks)]
+    lines += ["", "Keep in mind", *(f"  - {text}" for text in it.keep_in_mind)]
+    lines += ["", "What to do", f"  {it.what_to_do}", f"  Details: trapai show {event.event_id}"]
+    if it.can_allow:
         lines.append(f"  Allow:   trapai allow {event.event_id}")
     return "\n".join(lines)
 

@@ -25,5 +25,9 @@ def is_mine(process: ProcessRef) -> bool:
     return False
 
 
+def socket_is_mine(local_port: int, remote_port: int) -> bool | None:
+    return None  # not looked up here
+
+
 def socket_owners(local_port: int, remote_port: int) -> set[int]:
     return set()

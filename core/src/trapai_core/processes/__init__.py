@@ -13,10 +13,35 @@ from __future__ import annotations
 import sys
 
 if sys.platform.startswith("linux"):
-    from .linux import SUPPORTED, ancestors, inspect, is_mine, pids, socket_owners
+    from .linux import (
+        SUPPORTED,
+        ancestors,
+        inspect,
+        is_mine,
+        pids,
+        socket_is_mine,
+        socket_owners,
+    )
 elif sys.platform == "win32":
-    from .windows import SUPPORTED, ancestors, inspect, is_mine, pids, socket_owners
+    from .windows import (
+        SUPPORTED,
+        ancestors,
+        inspect,
+        is_mine,
+        pids,
+        socket_is_mine,
+        socket_owners,
+    )
 else:
-    from .unsupported import SUPPORTED, ancestors, inspect, is_mine, pids, socket_owners
+    from .unsupported import (
+        SUPPORTED,
+        ancestors,
+        inspect,
+        is_mine,
+        pids,
+        socket_is_mine,
+        socket_owners,
+    )
 
-__all__ = ["SUPPORTED", "ancestors", "inspect", "is_mine", "pids", "socket_owners"]
+__all__ = ["SUPPORTED", "ancestors", "inspect", "is_mine", "pids", "socket_is_mine",
+           "socket_owners"]

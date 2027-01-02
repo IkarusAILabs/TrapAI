@@ -156,3 +156,7 @@ jobs:
       - run: pip wheel --no-deps -w dist ./core ./personal ./corporate ./integrations/safeai
       - run: pip install --no-index --find-links dist trapai-personal "trapai-corporate[safeai]"
       - run: trapai --help && trapai-corporate --help
+      - name: The installed package has the dashboard's page
+        run: |
+          cd "$RUNNER_TEMP"
+          python -c "from importlib.resources import files; web = files('trapai_personal') / 'web'; assert all((web / n).is_file() for n in ('index.html', 'app.js', 'style.css'))"

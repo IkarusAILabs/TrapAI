@@ -13,6 +13,7 @@
 | Another tenant | Call the API | Separate stores; tenant from the credential | Host compromise exposes all tenants |
 | Network attacker | Read, replay or change traffic | HTTPS, signatures, nonces | Depends on the TLS proxy's setup |
 | Hostile client of the fake API | Flood or send broken requests | 32 connections, 10-second timeouts, bodies never read | Evidence can grow until retention |
+| Web page or other user, while the dashboard is open | Send requests to it | One-time link, key for every request, host and origin checks, other users refused on Linux | On a shared Mac, another user could use the link first |
 
 **Windows links.** TrapAI checks for a link before creating a decoy. Someone who can already write to that folder could swap one in at that instant. Only invented content could be misplaced.
 

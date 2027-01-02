@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>TrapAI</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>TrapAI</h1>
+  <nav aria-label="Sections">
+    <button type="button" data-view="alerts" aria-current="page">Alerts</button>
+    <button type="button" data-view="decoys">Decoys</button>
+    <button type="button" data-view="computer">This computer</button>
+  </nav>
+  <div id="watch" aria-live="polite"></div>
+</header>
+<div id="message" role="status" hidden></div>
+<main id="main" tabindex="-1"><p class="quiet">Connecting…</p></main>
+<dialog id="ask" aria-labelledby="ask-text">
+  <form method="dialog">
+    <p id="ask-text"></p>
+    <div class="row">
+      <button value="no">Cancel</button>
+      <button value="yes" class="main" id="ask-yes"></button>
+    </div>
+  </form>
+</dialog>
+<noscript><p>The dashboard needs JavaScript. You can also use: trapai alerts</p></noscript>
+</body>
+</html>
