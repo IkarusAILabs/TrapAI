@@ -72,7 +72,53 @@ def test_tells_decoys_apart(sensor, tmp_path):
         name: child.pid for name, child in children.items()}
 
 
-@LINUX  # Windows cannot see these: a documented limit
+@pytest.mark.skipif(sys.platform != "win32", reason="on Linux one can stay unnamed")
+def test_programs_that_open_a_decoy_together_are_all_noticed(sensor, decoy):
+    """While the first is being named, others can start waiting for the same file."""
+    sensor.watch("d", KIND, decoy)
+    for gap in (0, 0.003, 0.006, 0.01) * 4:
+        children = []
+        for _ in range(2):
+            children.append(subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL))
+            time.sleep(gap)
+        for child in children:
+            child.wait()
+        found = collect(sensor, 0.3)
+        seen = {p.pid for o in found for p in (o.attribution.process, *o.attribution.candidates)
+                if p}
+        assert {c.pid for c in children} <= seen, [o.attribution for o in found]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows behaviour")
+def test_windows_sees_who_joins_while_the_decoy_cannot_be_locked(sensor, decoy):
+    code = "import sys; f=open(sys.argv[1]); print(1, flush=True); input()"
+
+    def hold():
+        child = subprocess.Popen([sys.executable, "-c", code, decoy], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE)
+        child.stdout.readline()
+        return child
+
+    sensor.watch("d", KIND, decoy)
+    first = hold()
+    assert [o.attribution.process.pid for o in collect(sensor, 0.5)] == [first.pid]
+    for _ in range(200):
+        os.stat(decoy)  # looking is not opening
+    second = hold()
+    found = collect(sensor, 0.5)
+    assert [o.attribution.process.pid for o in found] == [second.pid]  # once, not repeatedly
+    assert found[0].attribution.confidence is Confidence.MEDIUM
+    for child in (first, second):
+        child.communicate(b"\n")
+    time.sleep(0.2)
+    third = subprocess.Popen(read_with_program(decoy), stdout=subprocess.DEVNULL)
+    third.wait()
+    found = collect(sensor, 0.5)
+    assert [o.attribution.process.pid for o in found] == [third.pid]
+    assert found[0].attribution.confidence is Confidence.HIGH
+
+
+@LINUX  # Windows can miss very short ones: a documented limit
 def test_an_open_while_another_reader_holds_the_file_is_still_detected(sensor, decoy):
     sensor.watch("d", KIND, decoy)
     holder = subprocess.Popen([sys.executable, "-c", "import sys; f=open(sys.argv[1]); input()",

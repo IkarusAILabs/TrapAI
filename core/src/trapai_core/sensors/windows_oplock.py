@@ -36,7 +36,6 @@ import sys
 import tempfile
 import threading
 import time
-from collections import Counter
 from ctypes import wintypes
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -94,7 +93,8 @@ _RESUME_TIMEOUT = 0.1
 _SETTLE = 0.005
 _SPREAD = 0.04
 _REARM_INTERVAL = 0.02
-_SPIN = 0.003  # time for released programs to open the file before looking at threads
+_HEAD_START = 0.0003  # for a released program to finish opening the file
+_SPIN = 0.005  # keep trying to take the lock again without a pause for this long
 _LOOK_INTERVAL = 0.002  # while someone else has the decoy open
 _LOOK_OFTEN = 1.0  # for this long; after that, every _REARM_INTERVAL
 _CHECK_INTERVAL = 0.5
@@ -191,6 +191,7 @@ class OplockSensor:
         self._stopping = False
         self._failure: BaseException | None = None
         self._next_check = 0.0
+        self._granted = False
         self._start_helper = start_helper
         self._helper: Any = None
         self._next_helper = 0.0
@@ -324,12 +325,11 @@ class OplockSensor:
                 self._check_change(item)
             self._guard()
             self._next_check = time.monotonic() + _CHECK_INTERVAL
-        granted = False
         for item in self._items.values():
             if item.handle is None and not item.gone:
                 self._report_users(item, self._arm(item))
-                granted = granted or item.handle is not None
-        if granted:
+        if self._granted:
+            self._granted = False
             return  # the request cleared the event: look at every lock again first
         unlocked = [i.unlocked_since for i in self._items.values()
                     if i.handle is None and not i.gone]
@@ -390,6 +390,7 @@ class OplockSensor:
         except OSError:
             self._check_change(item)  # probably deleted or moved
         if item.handle is not None:
+            self._granted = True
             item.known.clear()
         return users
 
@@ -407,7 +408,13 @@ class OplockSensor:
         stamp, begin = utc_now(), time.monotonic()
         while True:
             seen = processes.snapshot()
-            opening, waiting = self._paused(seen)
+            waiting = processes.kernel_waiters(seen)
+            # Ordinary opens also wait in the kernel, but only for an instant. Whoever
+            # is paused by this lock is still there a moment later.
+            time.sleep(0.001)
+            now = processes.snapshot()
+            waiting = [w for w in waiting if processes.still_waiting(w, now)]
+            opening = [w for w in waiting if w.opening]
             if opening or time.monotonic() - begin > _FIND_TIMEOUT:
                 break
         described = {w: self._describe(w, seen) for w in opening}
@@ -416,17 +423,25 @@ class OplockSensor:
             # unpredictable wait keeps both from doing so at once, so that only the
             # program paused by this lock continues when this lock is released.
             time.sleep(random.uniform(0, _SPREAD))
-        if opening:  # others may have opened it since, and will continue together with it
-            now = processes.snapshot()
-            late = [w for w in self._paused(now)[0] if w not in described]
-            described |= {w: self._describe(w, now) for w in late}
-            seen = {**now, **seen}
-            opening = [w for w in opening if processes.still_waiting(w, now)] + late
+        if opening:
+            # Others may have opened it since. They will continue together with the first,
+            # so look until nobody new is there, and then release without delay.
+            last, joined = seen, True
+            while joined and time.monotonic() - begin < _FIND_TIMEOUT:
+                now = processes.snapshot()
+                joined = [w for w in processes.kernel_waiters(now, last)
+                          if w.opening and w not in described]
+                described |= {w: self._describe(w, now) for w in joined}
+                seen, last = {**now, **seen}, now
+                opening = [w for w in opening if processes.still_waiting(w, now)] + joined
         candidates = opening or [w for w in waiting if w.opening is None]
-        sightings, resumed, released = self._release_and_look(item, candidates)
+        self._let_go(item)
+        item.known.clear()
+        released = item.unlocked_since = time.monotonic()
+        resumed, users = self._look_after_release(item, candidates)
         held = round((released - begin) * 1000, 1)
         # Paused when the lock was hit, and then it had this very file open.
-        sure = {w.pid: w for w in candidates if w.pid in sightings}
+        sure = {w.pid: w for w in candidates if w.pid in users}
         rest = [w for w in resumed if w.pid not in sure]
         for waiter in sure.values():
             who, above = described.get(waiter) or self._describe(waiter, seen)
@@ -439,62 +454,43 @@ class OplockSensor:
                 Confidence.HIGH, who, above, tuple(
                     processes.describe(seen[pid]) for pid in sorted({w.pid for w in rest})
                 )[:16] if opening else ()), stamp)
-        # A single sighting can be a program that only looked at the file's details.
-        others = {pid for pid, count in sightings.items() if count > 1} - sure.keys()
+        others = users - sure.keys()
         if not sure and (opening or not others):
             self._emit(item, Interaction.OPENED, "open",
                        self._explain(opening, resumed, described, seen, held), stamp)
-        item.known = {w.pid for w in resumed} | sure.keys()
-        self._report_users(item, others)
+        known = {w.pid for w in resumed} | sure.keys()
+        self._report_users(item, others - known)
+        item.known |= known
 
-    def _release_and_look(
+    def _look_after_release(
         self, item: _Watched, candidates: list[processes.Waiter],
-    ) -> tuple[Counter[int], list[processes.Waiter], float]:
-        """Let everyone continue. Who then has the file open, and which threads resumed?
+    ) -> tuple[list[processes.Waiter], set[int]]:
+        """Who continued, and who then had the decoy open?
 
-        The lock must not be taken again before that: a program that is still on its way
-        would be paused and reported twice.
+        The lock is taken again as soon as the file is free, because nobody is paused
+        until then.
         """
-        try:
-            probe = _open(item.path)  # does not disturb the lock or the programs
-        except OSError:
-            probe = None
-        self._let_go(item)
-        released = item.unlocked_since = time.monotonic()
-        sightings: Counter[int] = Counter()
+        released, settled = time.monotonic(), 0.0
+        users: set[int] = set()
         resumed: list[processes.Waiter] = []
-        settled, pids = 0.0, {w.pid for w in candidates}
-        try:
-            while time.monotonic() - released < _RESUME_TIMEOUT:
-                spin = time.monotonic() + _SPIN
-                while probe and time.monotonic() < spin:
-                    sightings.update(_users(probe))
-                    if pids and pids <= sightings.keys():
-                        return sightings, candidates, released
-                    time.sleep(0)
-                now = processes.snapshot()
-                resumed = [w for w in candidates if not processes.still_waiting(w, now)]
-                if len(resumed) == len(candidates) or (settled and time.monotonic() > settled):
-                    break
-                if resumed and not settled:  # another can resume a moment later
-                    settled = time.monotonic() + _SETTLE
-            return sightings, resumed, released
-        finally:
-            if probe:
-                _kernel32.CloseHandle(probe)
-
-    @staticmethod
-    def _paused(
-        seen: dict[int, processes.Entry],
-    ) -> tuple[list[processes.Waiter], list[processes.Waiter]]:
-        """Threads that are opening a file and stay paused, and all that stay paused."""
-        waiting = processes.kernel_waiters(seen)
-        # Ordinary opens also wait in the kernel, but only for an instant. Whoever
-        # is paused by this lock is still there a moment later.
-        time.sleep(0.001)
-        now = processes.snapshot()
-        waiting = [w for w in waiting if processes.still_waiting(w, now)]
-        return [w for w in waiting if w.opening], waiting
+        hidden = any(w.wait is None for w in candidates)
+        while (now := time.monotonic()) - released < _RESUME_TIMEOUT:
+            # A released program needs an instant to finish opening the file. Taking the
+            # lock before that would pause it a second time.
+            if item.handle is None and not item.gone and now - released > _HEAD_START:
+                users |= self._arm(item)
+            if len(resumed) < len(candidates):
+                seen = processes.snapshot() if hidden else {}
+                resumed = [w for w in candidates if (
+                    processes.current_wait(w.tid) != w.wait if w.wait
+                    else not processes.still_waiting(w, seen))]
+                if resumed and not settled:
+                    settled = now + _SETTLE  # another can resume a moment later
+            finished = len(resumed) == len(candidates) or (settled and now > settled)
+            if finished and (item.handle is not None or now - released > _SPIN):
+                break
+            time.sleep(0)
+        return resumed, users
 
     @staticmethod
     def _using(entry: processes.Entry, seen: dict[int, processes.Entry]) -> Attribution:
