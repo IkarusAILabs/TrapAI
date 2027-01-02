@@ -316,9 +316,22 @@ def test_missing_file_is_an_error_not_silence(sensor, tmp_path):
 
 
 def test_polling_detects_read_change_and_deletion(tmp_path, decoy):
+    """Windows Search can read a new file at any moment, and this sensor cannot tell who did.
+
+    So on Windows an extra read is no fault. Everything else must be exactly as expected.
+    """
     sensor = PollingSensor(tmp_path, interval=0.05)
     sensor.watch("d", KIND, decoy)
-    assert sensor.poll(0.1) == []
+
+    def without_extra_reads(seconds):
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            kinds = [o.interaction for o in sensor.poll(left)]
+            if kinds and not (sys.platform == "win32" and kinds == [Interaction.CONTENT_READ]):
+                return kinds
+        return []
+
+    assert without_extra_reads(0.1) == []
     assert sensor.capabilities.detects_open == access_times_work(tmp_path)
     if sensor.capabilities.detects_open:
         for _ in range(2):  # the second read must be seen as well
@@ -327,9 +340,9 @@ def test_polling_detects_read_change_and_deletion(tmp_path, decoy):
             assert [o.interaction for o in found] == [Interaction.CONTENT_READ]
             assert found[0].attribution.process is None
     decoy.write_text("changed")
-    assert [o.interaction for o in sensor.poll(1)] == [Interaction.MODIFIED]
+    assert without_extra_reads(1) == [Interaction.MODIFIED]
     decoy.unlink()
-    assert [o.interaction for o in sensor.poll(1)] == [Interaction.DELETED]
+    assert without_extra_reads(1) == [Interaction.DELETED]
     assert sensor.poll(0.1) == []
 
 
