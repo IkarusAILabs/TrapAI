@@ -24,9 +24,30 @@ LINUX = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux b
 
 @pytest.fixture
 def sensor(need_naming, tmp_path):
+    """The best sensor here, without what Windows Search does.
+
+    Windows 11 opens new files by itself to index them. TrapAI is right to report that, but
+    it can happen at any moment, so the tests leave out openings by exactly that program.
+    """
     item = best_sensor(tmp_path)
+    poll = item.poll
+
+    def poll_others(seconds):
+        end = time.monotonic() + seconds
+        while True:
+            left = max(0, end - time.monotonic())
+            found = [o for o in poll(left) if not by_windows_search(o)]
+            if found or not left:
+                return found
+
+    item.poll = poll_others
     yield item
     item.close()
+
+
+def by_windows_search(observation):
+    who = observation.attribution.process
+    return sys.platform == "win32" and who is not None and who.name == "SearchProtocolHost"
 
 
 def collect(sensor, seconds=1.0):
