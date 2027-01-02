@@ -93,10 +93,12 @@ _RESUME_TIMEOUT = 0.1
 _SETTLE = 0.005
 _SPREAD = 0.04
 _REARM_INTERVAL = 0.02
+_CONFIRM = 0.002  # who still waits after this long is paused, not just busy
 _HEAD_START = 0.0003  # for a released program to finish opening the file
 _SPIN = 0.005  # keep trying to take the lock again without a pause for this long
-_LOOK_INTERVAL = 0.002  # while someone else has the decoy open
-_LOOK_OFTEN = 1.0  # for this long; after that, every _REARM_INTERVAL
+# While someone else has the decoy open, look without a pause at first, then every
+# _LOOK_INTERVAL, and in the end every _REARM_INTERVAL.
+_LOOK_CONSTANTLY, _LOOK_OFTEN, _LOOK_INTERVAL = 0.1, 1.0, 0.002
 _CHECK_INTERVAL = 0.5
 _FREEZE_LIMIT = 10  # missed heartbeats, about one per second
 _HELPER_RETRY = 60.0
@@ -327,14 +329,18 @@ class OplockSensor:
             self._next_check = time.monotonic() + _CHECK_INTERVAL
         for item in self._items.values():
             if item.handle is None and not item.gone:
-                self._report_users(item, self._arm(item))
+                try:
+                    self._report_users(item, self._arm(item))
+                except OSError:
+                    self._check_change(item)
         if self._granted:
             self._granted = False
             return  # the request cleared the event: look at every lock again first
         unlocked = [i.unlocked_since for i in self._items.values()
                     if i.handle is None and not i.gone]
-        if unlocked and time.monotonic() - max(unlocked) < _LOOK_OFTEN:
-            time.sleep(_LOOK_INTERVAL)  # waiting for the event would take 15 ms
+        if unlocked and (ago := time.monotonic() - max(unlocked)) < _LOOK_OFTEN:
+            # Waiting for the event would take 15 ms.
+            time.sleep(0 if ago < _LOOK_CONSTANTLY else _LOOK_INTERVAL)
             return
         wait = _REARM_INTERVAL if unlocked else _CHECK_INTERVAL
         _kernel32.WaitForSingleObject(self._event, int(wait * 1000))
@@ -383,12 +389,12 @@ class OplockSensor:
             item.handle = None
 
     def _arm(self, item: _Watched) -> set[int]:
-        """Take the lock. If that is not possible, returns who has the decoy open."""
+        """Take the lock. If that is not possible, returns who has the decoy open.
+
+        Raises OSError if the decoy cannot be opened, probably because it is gone.
+        """
         users: set[int] = set()
-        try:
-            item.handle = _request(item.path, self._event, item.lock, users)
-        except OSError:
-            self._check_change(item)  # probably deleted or moved
+        item.handle = _request(item.path, self._event, item.lock, users)
         if item.handle is not None:
             self._granted = True
             item.known.clear()
@@ -434,6 +440,8 @@ class OplockSensor:
                 described |= {w: self._describe(w, now) for w in joined}
                 seen, last = {**now, **seen}, now
                 opening = [w for w in opening if processes.still_waiting(w, now)] + joined
+                if joined:  # a starting program opens many files, each for an instant
+                    time.sleep(_CONFIRM)
         candidates = opening or [w for w in waiting if w.opening is None]
         self._let_go(item)
         item.known.clear()
@@ -470,15 +478,18 @@ class OplockSensor:
         The lock is taken again as soon as the file is free, because nobody is paused
         until then.
         """
-        released, settled = time.monotonic(), 0.0
+        released, settled, gone = time.monotonic(), 0.0, False
         users: set[int] = set()
         resumed: list[processes.Waiter] = []
         hidden = any(w.wait is None for w in candidates)
         while (now := time.monotonic()) - released < _RESUME_TIMEOUT:
             # A released program needs an instant to finish opening the file. Taking the
             # lock before that would pause it a second time.
-            if item.handle is None and not item.gone and now - released > _HEAD_START:
-                users |= self._arm(item)
+            if item.handle is None and not gone and now - released > _HEAD_START:
+                try:
+                    users |= self._arm(item)
+                except OSError:
+                    gone = True  # reported later, after this opening
             if len(resumed) < len(candidates):
                 seen = processes.snapshot() if hidden else {}
                 resumed = [w for w in candidates if (
@@ -487,7 +498,7 @@ class OplockSensor:
                 if resumed and not settled:
                     settled = now + _SETTLE  # another can resume a moment later
             finished = len(resumed) == len(candidates) or (settled and now > settled)
-            if finished and (item.handle is not None or now - released > _SPIN):
+            if finished and (item.handle is not None or gone or now - released > _SPIN):
                 break
             time.sleep(0)
         return resumed, users
