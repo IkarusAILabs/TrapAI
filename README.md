@@ -164,6 +164,7 @@ The Windows version is tested on Windows Server 2025 and on a Windows 11 virtual
 
 - It sees only its decoys, not everything an agent does.
 - It doesn't detect an agent that never meets a decoy, or that recognises one and avoids it.
+- On Windows, while one program keeps a decoy open, TrapAI doesn't notice others that open it.
 - It recognises agents by name, and a name can be imitated.
 - A program running under your account can stop TrapAI or delete its history. TrapAI can report that afterwards, but not prevent it.
 - The history is not encrypted yet. Use full-disk encryption.
@@ -176,7 +177,7 @@ Read the [security and privacy model](docs/SECURITY_MODEL.md) and the [threat mo
 |---|---|
 | [SafeAI](https://github.com/IkarusAILabs/SafeAI) | Finds what an agent is able to do, before it runs |
 | **TrapAI** | Shows what touches the decoys while it runs |
-| [HaltAI](https://github.com/IkarusAILabs/HaltAI) | Checks that an agent can really be stopped |
+| [HaltAI](https://github.com/IkarusAILabs/HaltAI) | Rehearses stopping an agent and reports what really stopped. A prototype with simulated drills, not yet an emergency stop. |
 
 TrapAI works on its own. With a SafeAI manifest, TrapAI Corporate can also tell you when an agent did something it never declared.
 
