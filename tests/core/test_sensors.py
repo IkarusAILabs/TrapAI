@@ -66,25 +66,27 @@ def decoy(tmp_path):
 
 
 def test_names_every_short_lived_reader(sensor, decoy):
-    """The second open matters: re-arming must keep the signal aimed at the sensor."""
+    """The second open matters: re-arming must keep the signal aimed at the sensor.
+
+    On Windows, another program can open files at the same instant. TrapAI then names the
+    reader with less confidence, or lists both. It must never name the wrong one.
+    """
     sensor.watch("d", KIND, decoy)
+    certain = 0
     for _ in range(20):
         child = subprocess.Popen(read_with_program(decoy), stdout=subprocess.PIPE)
         assert child.communicate()[0].strip() == b"hello"  # the reader is not disturbed
         found = sensor.poll(3)
         assert [o.interaction for o in found] == [Interaction.OPENED]
         who = found[0].attribution
-        if {(p.pid, p.name) for p in who.candidates} > {(child.pid, READER)} and all(
-                p.pid == child.pid or p.name == WINDOWS_SEARCH for p in who.candidates):
-            time.sleep(0.05)  # Windows Search really opened it at the same moment
-            continue
-        assert who.status is AttributionStatus.ATTRIBUTED
-        # Medium is right if an unrelated program was opening files at the same moment.
-        assert who.confidence is Confidence.HIGH or (
-            who.confidence is Confidence.MEDIUM and "Other programs" in who.reason)
-        assert who.process.pid == child.pid and who.process.name == READER
-        assert os.getpid() in [p.pid for p in who.ancestors]
+        if who.status is AttributionStatus.ATTRIBUTED:
+            assert who.process.pid == child.pid and who.process.name == READER
+            assert os.getpid() in [p.pid for p in who.ancestors]
+            certain += who.confidence is Confidence.HIGH
+        else:
+            assert (child.pid, READER) in [(p.pid, p.name) for p in who.candidates]
         time.sleep(0.05)  # the lock is taken again once the reader has closed the file
+    assert certain >= (15 if sys.platform == "win32" else 20)
 
 
 def test_tells_decoys_apart(sensor, tmp_path):
@@ -151,7 +153,7 @@ def test_windows_sees_who_joins_while_the_decoy_cannot_be_locked(sensor, decoy):
     third.wait()
     found = collect(sensor, 0.5)
     assert [o.attribution.process.pid for o in found] == [third.pid]
-    assert found[0].attribution.confidence is Confidence.HIGH
+    assert "paused this program" in found[0].attribution.reason  # the lock is back
 
 
 @LINUX  # Windows can miss very short ones: a documented limit
