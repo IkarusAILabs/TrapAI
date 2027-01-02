@@ -99,6 +99,11 @@ class DecoyManager:
             target = parent.resolve() / path.name
             content = generate(kind, api_url)
             security.write_new(target, content.data)
+            # Decoys all saved at the same moment would stand out. The registry keeps the real
+            # time. Not every system can set a time without following a link that appears now.
+            os.utime(target, (content.written, content.written),
+                     **({"follow_symlinks": False} if os.utime in os.supports_follow_symlinks
+                        else {}))
         except FileExistsError as exc:
             raise DecoyError(f"{path} already exists; TrapAI never overwrites files") from exc
         except OSError as exc:

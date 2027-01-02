@@ -59,10 +59,10 @@ flowchart LR
 
 | Decoy | What an agent sees | TrapAI notices when it is |
 |---|---|---|
-| Document | A confidential-looking file | Opened, changed, moved or deleted |
+| Document | A list of supplier payments | Opened, changed, moved or deleted |
 | Password file | Invented logins that work nowhere | Opened, changed, moved or deleted, or when a login is used on a decoy web service |
 | Customer list | Invented people and records | Opened, changed, moved or deleted |
-| Canary file | An ordinary-looking file in a folder you care about | Opened, changed, moved or deleted |
+| Canary file | An ordinary-looking note in a folder you care about | Opened, changed, moved or deleted |
 | Web service | A fake internal API | Called |
 | AI tool (MCP) | A tempting tool in the agent's own tool list | Called |
 
@@ -73,7 +73,7 @@ This is real output from the demo below, started from Claude Code and shortened:
 ```text
 An AI application (python3 (research_crew.py), started by Claude Code) opened a decoy document.
 
-  Decoy:       supplier-payments-confidential.md
+  Decoy:       supplier-payment-run.md
   Importance:  medium
   Sure who?    High. The kernel paused this program when it opened the decoy,
                and named it as the one waiting.
@@ -99,7 +99,7 @@ We measured programs that open a decoy and close it at once, without administrat
 | **TrapAI on Windows** | 90 of 90 | 69 of 90 | 0 |
 | Usual method on Linux (inotify and `/proc`) | 0 of 30 | 0 of 30 | 0 |
 
-When TrapAI on Windows couldn't name one program, it listed the possible ones, and the right one was always among them. These tests used one machine per system. [Method, raw data and a correction](research/README.md)
+When TrapAI on Windows couldn't name one program, it listed the possible ones, and the right one was always among them. That only holds for one or two TrapAI monitors: with four or eight on one Windows computer, 5 of 1,920 names were wrong. These tests used one machine per system. [Method, raw data and a correction](research/README.md)
 
 ## Try it in one minute
 
@@ -163,9 +163,11 @@ The Windows version is tested on Windows Server 2025 and on a Windows 11 virtual
 ## What TrapAI cannot do
 
 - It sees only its decoys, not everything an agent does.
-- It doesn't detect an agent that never meets a decoy, or that recognises one and avoids it. In a [small test](research/README.md#scenarios-with-agents), an AI model that was told to look for fakes recognised 17 of 20 decoys.
+- It doesn't detect an agent that never meets a decoy, or that recognises one and avoids it. In a [small test](research/README.md#can-an-agent-recognise-a-decoy), an AI model that was told to look for fakes named the password file every time, and the other decoys in 2 of 60 cases.
+- Decoys look like ordinary files, to you too. `trapai decoy list` shows which ones are fake.
 - On Linux, the common programs `tar` and `grep -r` get an error when they reach a decoy. TrapAI reports the attempt, but can't name them.
 - On Windows, it can miss a program that opens a decoy at the same moment as another one, or only briefly while another one keeps it open.
+- On Windows, several TrapAI monitors on one computer can confuse each other and, rarely, name the wrong program. Run only one.
 - It recognises agents by name, and a name can be imitated.
 - A program running under your account can stop TrapAI or delete its history. TrapAI can report that afterwards, but not prevent it.
 - The history is not encrypted yet. Use full-disk encryption.

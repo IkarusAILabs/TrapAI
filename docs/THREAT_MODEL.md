@@ -18,6 +18,8 @@
 
 **Blind spot on Windows.** While one program keeps a decoy open, others that open it briefly are usually not noticed. The same goes for a program that opens it within a millisecond or two of another being released. A hostile agent could use this to hide later opens, but its own first open is recorded.
 
+**Several monitors on Windows.** Programs paused by different TrapAI monitors cannot be told apart reliably. With four or eight monitors, [5 of 1,920 names were wrong](../research/README.md#several-trapai-monitors-on-one-windows-computer). A hostile agent could start monitors of its own to cause this.
+
 **Side effect.** A program that opens a decoy waits about 10 to 50 milliseconds. On Linux, a program that opens it in non-blocking mode gets a "try again" error, and TrapAI reports the attempt without a name. GNU `tar` and `grep -r` do this, so a backup with `tar` reports errors, and an agent can use it to stay unnamed. If TrapAI hangs, a reader can wait up to 45 seconds on Linux, and about 10 seconds on Windows, where a watchdog then closes TrapAI. A program running as the same user could stop both the watchdog and TrapAI. Do not place decoys where production software reads every file under time pressure.
 
 **Out of scope:** kernel or root attackers, and watching anything other than decoys.
