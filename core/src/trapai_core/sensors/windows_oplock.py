@@ -10,8 +10,8 @@ handle, which lets the program continue, and checks which thread resumed.
 
 Several programs can open the decoy at nearly the same time, for example the user's
 program and Windows Search. All of them are paused, and all continue together. TrapAI
-then asks Windows which programs have the file open (``_users``), which also shows
-those that arrive before the lock can be taken again.
+therefore looks once more right before it lets them go, and takes the lock again as soon
+as the file is free. Until then it asks Windows which programs have the file open.
 
 Listing a folder or reading a file's size and dates does not trigger it.
 
@@ -329,7 +329,8 @@ class OplockSensor:
         for item in self._items.values():
             if item.handle is None and not item.gone:
                 try:
-                    self._report_users(item, self._arm(item))
+                    self._arm(item, users := set())
+                    self._report_users(item, users)
                 except OSError:
                     self._check_change(item)
         if self._granted:
@@ -386,17 +387,15 @@ class OplockSensor:
             _release(item.handle, item.lock)
             item.handle = None
 
-    def _arm(self, item: _Watched) -> set[int]:
-        """Take the lock. If that is not possible, returns who has the decoy open.
+    def _arm(self, item: _Watched, users: set[int] | None = None) -> None:
+        """Take the lock if nobody has the decoy open; otherwise note who does in ``users``.
 
         Raises OSError if the decoy cannot be opened, probably because it is gone.
         """
-        users: set[int] = set()
         item.handle = _request(item.path, self._event, item.lock, users)
         if item.handle is not None:
             self._granted = True
             item.known.clear()
-        return users
 
     def _report_users(self, item: _Watched, users: set[int]) -> None:
         """Report programs that opened the decoy while it could not be locked."""
@@ -446,42 +445,21 @@ class OplockSensor:
                     time.sleep(_CONFIRM)
         candidates = opening or [w for w in waiting if w.opening is None]
         self._let_go(item)
-        item.known.clear()
         released = item.unlocked_since = time.monotonic()
-        resumed, users = self._look_after_release(item, candidates)
+        resumed = self._continue_watching(item, candidates)
         held = round((released - begin) * 1000, 1)
-        # Paused when the lock was hit, and then it had this very file open.
-        sure = {w.pid: w for w in candidates if w.pid in users}
-        rest = [w for w in resumed if w.pid not in sure]
-        for waiter in sure.values():
-            who, above = described.get(waiter) or self._describe(waiter, seen)
-            self._emit(item, Interaction.OPENED, "open", Attribution(
-                AttributionStatus.ATTRIBUTED, _METHOD,
-                "Windows paused this program while it was opening a file, and listed it as "
-                f"having the decoy open when TrapAI released it after {held} ms."
-                + (" Other programs that continued at that moment may have opened it too."
-                   if rest and opening else ""),
-                Confidence.HIGH, who, above, tuple(
-                    processes.describe(seen[pid]) for pid in sorted({w.pid for w in rest})
-                )[:16] if opening else ()), stamp)
-        others = users - sure.keys()
-        if not sure and (opening or not others):
-            self._emit(item, Interaction.OPENED, "open",
-                       self._explain(opening, resumed, described, seen, held), stamp)
-        known = {w.pid for w in resumed} | sure.keys()
-        self._report_users(item, others - known)
-        item.known |= known
+        item.known = {w.pid for w in resumed}
+        self._emit(item, Interaction.OPENED, "open",
+                   self._explain(opening, resumed, described, seen, held), stamp)
 
-    def _look_after_release(
+    def _continue_watching(
         self, item: _Watched, candidates: list[processes.Waiter],
-    ) -> tuple[list[processes.Waiter], set[int]]:
-        """Who continued, and who then had the decoy open?
+    ) -> list[processes.Waiter]:
+        """See who continued, and meanwhile take the lock again as soon as the file is free.
 
-        The lock is taken again as soon as the file is free, because nobody is paused
-        until then.
+        Until then nobody is paused, so this must not do anything that takes long.
         """
         released, settled, gone = time.monotonic(), 0.0, False
-        users: set[int] = set()
         resumed: list[processes.Waiter] = []
         hidden = any(w.wait is None for w in candidates)
         while (now := time.monotonic()) - released < _RESUME_TIMEOUT:
@@ -489,21 +467,20 @@ class OplockSensor:
             # lock before that would pause it a second time.
             if item.handle is None and not gone and now - released > _HEAD_START:
                 try:
-                    users |= self._arm(item)
+                    self._arm(item)
                 except OSError:
                     gone = True  # reported later, after this opening
             if len(resumed) < len(candidates):
                 seen = processes.snapshot() if hidden else {}
                 resumed = [w for w in candidates if (
-                    processes.continued(w) if w.wait
-                    else not processes.still_waiting(w, seen))]
+                    processes.continued(w) if w.wait else not processes.still_waiting(w, seen))]
                 if resumed and not settled:
                     settled = now + _SETTLE  # another can resume a moment later
             finished = len(resumed) == len(candidates) or (settled and now > settled)
             if finished and (item.handle is not None or gone or now - released > _SPIN):
                 break
             time.sleep(0)
-        return resumed, users
+        return resumed
 
     @staticmethod
     def _using(entry: processes.Entry, seen: dict[int, processes.Entry]) -> Attribution:
