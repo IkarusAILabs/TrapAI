@@ -78,7 +78,10 @@ def test_names_every_short_lived_reader(sensor, decoy):
                 p.pid == child.pid or p.name == WINDOWS_SEARCH for p in who.candidates):
             time.sleep(0.05)  # Windows Search really opened it at the same moment
             continue
-        assert who.status is AttributionStatus.ATTRIBUTED and who.confidence is Confidence.HIGH
+        assert who.status is AttributionStatus.ATTRIBUTED
+        # Medium is right if an unrelated program was opening files at the same moment.
+        assert who.confidence is Confidence.HIGH or (
+            who.confidence is Confidence.MEDIUM and "Other programs" in who.reason)
         assert who.process.pid == child.pid and who.process.name == READER
         assert os.getpid() in [p.pid for p in who.ancestors]
         time.sleep(0.05)  # the lock is taken again once the reader has closed the file

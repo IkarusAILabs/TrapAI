@@ -164,8 +164,7 @@ The Windows version is tested on Windows Server 2025 and on a Windows 11 virtual
 
 - It sees only its decoys, not everything an agent does.
 - It doesn't detect an agent that never meets a decoy, or that recognises one and avoids it.
-- On Windows, while one program keeps a decoy open, TrapAI doesn't notice others that open it.
-- On Windows, it can miss a program that opens a decoy at the same moment as another one, or while another one keeps it open.
+- On Windows, it can miss a program that opens a decoy at the same moment as another one, or only briefly while another one keeps it open.
 - It recognises agents by name, and a name can be imitated.
 - A program running under your account can stop TrapAI or delete its history. TrapAI can report that afterwards, but not prevent it.
 - The history is not encrypted yet. Use full-disk encryption.
