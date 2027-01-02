@@ -1,6 +1,6 @@
 # Decision log
 
-All decided 2027-01-01. All can be reversed unless noted.
+Decided 2027-01-01 unless dated. All can be reversed unless noted.
 
 | # | Decision | Why | Revisit when |
 |---|---|---|---|
@@ -24,3 +24,5 @@ All decided 2027-01-01. All can be reversed unless noted.
 | D-18 | Start at login is off until the user turns it on | Nothing should run unseen without consent | Never |
 | D-19 | Windows notifications through the Windows Runtime, called directly | A tray icon was built and tried first. Windows reported success, but screenshots showed that alerts vanished after seconds and were lost during Do Not Disturb. Starting PowerShell is slow and looks suspicious to antivirus software. | An installer exists |
 | D-20 | The macOS test is optional and skipped after 5 minutes without a free Mac | GitHub often has none, and results then arrived late or never. A skip leaves a warning in CI, so an untested change is visible. | TrapAI can name programs on macOS, or Macs are reliably available |
+| D-21 | Scenarios run scripted agents in CI, and real agents only when a person starts them (2027-01-02) | Real agents cost money, need an account and answer differently each time. Scripted ones show whether TrapAI reports correctly; only real ones show what agents do. | A budget for regular runs exists |
+| D-22 | Real agents may only read the test folder and call decoy tools (2027-01-02) | The runner is used on ordinary computers. Cost: using a decoy password is not measured with real agents. | Runs happen in a virtual machine |

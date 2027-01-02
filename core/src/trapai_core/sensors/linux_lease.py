@@ -61,6 +61,10 @@ _REARM_INTERVAL = 0.02
 
 _METHOD = "file-lease"
 _UNSEEN = "The program could not be identified. It stopped before it could be examined."
+_NOT_WAITING = (
+    "The program could not be identified, because it did not wait for the decoy. Some programs, "
+    "such as GNU tar and grep -r, never wait for a file and get an error instead. A program "
+    "that was stopped at that moment looks the same.")
 
 
 @dataclass
@@ -92,7 +96,9 @@ class LeaseSensor:
             "While one program keeps a decoy open, others that open it are detected, "
             "but may not be named, and a burst of opens may be counted as fewer.",
             "Listing a folder or reading file metadata is not detected.",
-            "A program opening a decoy is paused briefly (normally milliseconds).",
+            "A program opening a decoy is paused briefly (normally milliseconds). Programs that "
+            "never wait for a file, such as GNU tar and grep -r, get an error instead: the "
+            "attempt is detected, but not named.",
         ),
     )
 
@@ -308,7 +314,7 @@ class LeaseSensor:
                 Confidence.HIGH, process, parents), released, stamp))
         if not openers:
             item.pending.append(
-                _Opener(Attribution.unknown(_UNSEEN, _METHOD), released, stamp))
+                _Opener(Attribution.unknown(_NOT_WAITING, _METHOD), released, stamp))
 
     def _read_inotify(self, fd: int) -> None:
         try:

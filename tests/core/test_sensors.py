@@ -208,6 +208,8 @@ def test_non_blocking_open_is_reported_as_an_attempt(sensor, decoy):
     assert subprocess.run([sys.executable, "-c", code, decoy]).returncode == 7
     found = collect(sensor, 2)
     assert [o.interaction for o in found] == [Interaction.OPEN_ATTEMPTED]
+    assert found[0].attribution.process is None
+    assert "did not wait" in found[0].attribution.reason
 
 
 def test_command_lines_are_not_collected(sensor, decoy):
