@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Security problem"
+    url: https://github.com/IkarusAILabs/TrapAI/blob/main/SECURITY.md
+    about: "Please report it privately, not in a public issue."
+  - name: "Question or open debate"
+    url: https://github.com/IkarusAILabs/TrapAI/discussions
+    about: "Ask for help, discuss an idea or propose a research question before it is concrete."
