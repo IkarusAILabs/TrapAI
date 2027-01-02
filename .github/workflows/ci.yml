@@ -46,6 +46,27 @@ jobs:
       - run: pip install "pytest>=8,<10"
       - run: pytest tests/${{ matrix.area }}
 
+  # Uses the browsers and drivers that GitHub's machines already have. macos.yml adds Safari.
+  page:
+    name: dashboard in browsers (${{ matrix.os }})
+    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, browsers: "chrome,firefox"}
+          - {os: windows-latest, browsers: "chrome,firefox,edge"}
+    env:
+      TRAPAI_REQUIRE_BROWSERS: ${{ matrix.browsers }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install "pytest>=8,<10"
+      - run: pytest -ra tests/browser
+
   desktop:
     name: ${{ matrix.name || matrix.os }}
     timeout-minutes: 15
@@ -69,7 +90,7 @@ jobs:
           python-version: "3.13"
           architecture: ${{ matrix.arch }}
       - run: pip install "pytest>=8,<10"
-      - run: pytest -ra --durations=5
+      - run: pytest -ra --durations=5 --ignore tests/browser
       - name: Attribution benchmark (manual runs only)
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         run: python research/benchmarks/attribution.py

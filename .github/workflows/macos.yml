@@ -26,7 +26,10 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install "pytest>=8,<10"
+      - run: sudo safaridriver --enable  # lets the tests use Safari
       - run: pytest -ra --durations=5
+        env:
+          TRAPAI_REQUIRE_BROWSERS: chrome,firefox,safari
       # Keeps a public record of what TrapAI can and cannot do on each system.
       - name: Show what this system supports
         run: |

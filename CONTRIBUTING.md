@@ -40,6 +40,8 @@ python3 -m pytest
 python3 scripts/demo.py
 ```
 
+The tests of the dashboard's page need an installed browser and its driver, such as Chrome and `chromedriver`. Without one they are skipped, and GitHub runs them on your pull request.
+
 The [architecture](docs/ARCHITECTURE.md), [interfaces](docs/INTERFACE_CONTRACTS.md) and [decisions](docs/DECISION_LOG.md) explain how the parts fit together.
 
 ## What a good change looks like
