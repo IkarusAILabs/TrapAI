@@ -181,6 +181,16 @@ Read the [security and privacy model](docs/SECURITY_MODEL.md) and the [threat mo
 
 TrapAI works on its own. With a SafeAI manifest, TrapAI Corporate can also tell you when an agent did something it never declared.
 
+## Take part
+
+TrapAI needs people who try it on real computers and question its results. You don't have to write code.
+
+- **Test:** [run a two-minute check](https://github.com/IkarusAILabs/TrapAI/issues/15). Everyday Windows PCs are needed most.
+- **Review:** [check the methods and the evidence](https://github.com/IkarusAILabs/TrapAI/issues/16).
+- **Ask or debate:** [Discussions](https://github.com/IkarusAILabs/TrapAI/discussions), for example [Are decoy interactions a reliable security signal?](https://github.com/IkarusAILabs/TrapAI/discussions/14)
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). TrapAI is part of the [Ikarus Open Research Community](https://github.com/IkarusAILabs/SafeAI/blob/main/docs/community/README.md).
+
 ## For developers
 
 ```bash
