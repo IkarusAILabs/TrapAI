@@ -347,8 +347,8 @@ def main() -> None:
                          help="only this one; can be repeated")
     options.add_argument("--runs", type=int, default=1, help="runs of each scenario")
     options.add_argument("--jobs", type=int, default=1 if WINDOWS else 4,
-                         help="runs at the same time. Each has its own monitor, and on Windows "
-                              "several monitors confuse each other: keep it at 1 there")
+                         help="runs at the same time. On Windows, keep it at 1: with several "
+                              "monitors inside one program, some names get lost")
     options.add_argument("--output", type=Path, help="write the results as JSON")
     options.add_argument("--keep-output", type=Path, metavar="FOLDER",
                          help="also keep what the agents printed, to check results by hand")

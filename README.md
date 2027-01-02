@@ -99,7 +99,7 @@ We measured programs that open a decoy and close it at once, without administrat
 | **TrapAI on Windows** | 90 of 90 | 69 of 90 | 0 |
 | Usual method on Linux (inotify and `/proc`) | 0 of 30 | 0 of 30 | 0 |
 
-When TrapAI on Windows couldn't name one program, it listed the possible ones, and the right one was always among them. That only holds for one or two TrapAI monitors: with four or eight on one Windows computer, 5 of 1,920 names were wrong. These tests used one machine per system. [Method, raw data and a correction](research/README.md)
+When TrapAI on Windows couldn't name one program, it listed the possible ones, and the right one was always among them. An earlier version could name the wrong program when several TrapAI monitors ran on one Windows computer. That is fixed: in a new test with four and eight of them, all 2,880 names were right. These tests used one machine per system. [Method, raw data and a correction](research/README.md)
 
 ## Try it in one minute
 
@@ -167,7 +167,6 @@ The Windows version is tested on Windows Server 2025 and on a Windows 11 virtual
 - Decoys look like ordinary files, to you too. `trapai decoy list` shows which ones are fake.
 - On Linux, the common programs `tar` and `grep -r` get an error when they reach a decoy. TrapAI reports the attempt, but can't name them.
 - On Windows, it can miss a program that opens a decoy at the same moment as another one, or only briefly while another one keeps it open.
-- On Windows, several TrapAI monitors on one computer can confuse each other and, rarely, name the wrong program. Run only one.
 - It recognises agents by name, and a name can be imitated.
 - A program running under your account can stop TrapAI or delete its history. TrapAI can report that afterwards, but not prevent it.
 - The history is not encrypted yet. Use full-disk encryption.
