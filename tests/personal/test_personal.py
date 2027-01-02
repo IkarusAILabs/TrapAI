@@ -231,7 +231,7 @@ def test_command_line_from_setup_to_uninstall(tmp_path, need_naming):
     monitor = cli(home, "monitor")
     while "Note: A program opening" not in monitor.stdout.readline():
         pass
-    decoy = next(docs.glob("supplier*"))
+    decoy = next(docs.glob("*.md"))
     subprocess.run(read_with_program(decoy), stdout=subprocess.DEVNULL, check=True)
     time.sleep(1)
     blocked = cli(home, "uninstall", "--yes")

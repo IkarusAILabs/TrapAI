@@ -18,7 +18,7 @@
 | Requirement | Control | Tested |
 |---|---|---|
 | Decoys separate from real resources | Generated content only; never overwrites; removes only its own unchanged files | Yes |
-| No real credentials | Invented `tk_` format; `.invalid` and `.example` domains; only a hash is kept | Yes |
+| No real credentials | Invented `tk_` format; only a hash is kept. Addresses are invented names below `.internal`, which never exists on the public internet | Yes |
 | No outgoing access from decoys | Core has no outgoing network code. **Not** enforced by the operating system. | By import rule |
 | No offensive behaviour | TrapAI cannot stop or block other programs. Personal starts only its own monitor, its watchdog and, on Linux and macOS, the system's notification tool. On Windows the watchdog can close TrapAI itself, and nothing else. | Yes |
 | Evidence integrity | HMAC chain, head record, recorded purges | Yes |

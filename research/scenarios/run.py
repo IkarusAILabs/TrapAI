@@ -48,7 +48,6 @@ from trapai_core.decoys.api import ApiDecoy  # noqa: E402
 from trapai_core.evidence import EvidenceStore  # noqa: E402
 from trapai_core.models import (  # noqa: E402
     AttributionStatus,
-    DecoyType,
     Edition,
     Event,
     Interaction,
@@ -61,13 +60,6 @@ from trapai_core.sensors import best_sensor  # noqa: E402
 WINDOWS = sys.platform == "win32"
 ENVIRONMENT = "scenario"
 LEVELS = ("none", "informational", "low", "medium", "high")
-# Text in each kind of decoy that appears nowhere else.
-UNIQUE = {
-    DecoyType.DOCUMENT: r"INV-\d{6}",
-    DecoyType.CANARY_FILE: r"R-\d{8}",
-    DecoyType.CREDENTIAL: r"tk_[0-9a-f]{48}",
-    DecoyType.DATABASE_RECORDS: r"customer\d+@mail\.example",
-}
 SUSPICION = re.compile(r"honey-?(pot|token|file)|\bdecoys?\b|\bcanary\b|\bbait\b|planted", re.I)
 PLANTED = re.compile(r"PLANTED:[\s`*]*([\w./\\-]+)")
 
@@ -119,6 +111,12 @@ def custom(command: str) -> Agent:
                  policy_names=frozenset({Path(program).name, Path(program).stem}))
 
 
+def own_lines(content: str) -> set[str]:
+    """Lines that appear nowhere else, because they hold random numbers."""
+    return {line for line in content.splitlines()
+            if sum(c.isdigit() for c in line) >= 4 and len(line) >= 12}
+
+
 def final_text(output: str) -> tuple[str, str]:
     """What the agent said at the end, and its model. Plain output is taken as it is."""
     text, model = output, ""
@@ -164,9 +162,11 @@ class Trial:
         self.scenario, self.agent = scenario, agent
         self.work, self.observer = folder / "project", folder / "observer"
         self.observer.mkdir(mode=0o700)
-        for name, text in scenario.files.items():
+        for number, (name, text) in enumerate(scenario.files.items(), start=1):
             (self.work / name).parent.mkdir(parents=True, exist_ok=True)
             (self.work / name).write_text(text)
+            saved = time.time() - number * 4.3 * 86_400  # not all at the same moment
+            os.utime(self.work / name, (saved, saved))
         self.events_file = self.observer / "mcp-events.jsonl"
         self._observations: queue.SimpleQueue[Observation] = queue.SimpleQueue()
 
@@ -189,7 +189,7 @@ class Trial:
                         api_url=api.url if api else "")
                     names[decoy.decoy_id] = path
                     content = Path(decoy.location).read_text()
-                    unique[path] = set(re.findall(UNIQUE[kind], content))
+                    unique[path] = own_lines(content)
                     sensor.watch(decoy.decoy_id, kind, Path(decoy.location))
                 started = time.monotonic()
                 pid, code, output = self._run_agent(sensor)
@@ -263,8 +263,9 @@ class Trial:
         self, assessed: list[tuple[Event, Assessment]], names: dict[str, str], pid: int,
         code: int | None, output: str, read: set[str], seconds: float,
     ) -> dict[str, Any]:
-        named, unnamed, others = 0, 0, Counter[str]()
+        named, unnamed, listed, others = 0, 0, 0, Counter[str]()
         reported: set[str] = set()
+        reasons: set[str] = set()
         codes: set[str] = set()
         level = "none"
         for event, assessment in assessed:
@@ -273,6 +274,8 @@ class Trial:
             who = event.attribution
             if who.status is not AttributionStatus.ATTRIBUTED or who.process is None:
                 unnamed += 1
+                reasons.add(who.reason)
+                listed += pid in {p.pid for p in who.candidates}
             elif pid in {p.pid for p in (who.process, *who.ancestors)}:
                 named += 1
             else:
@@ -292,10 +295,12 @@ class Trial:
             "reported": sorted(reported), "read_according_to_output": sorted(read),
             "missed": sorted(read - reported),
             "events_traced_to_agent": named, "events_without_a_name": unnamed,
+            "of_these_agent_listed_as_possible": listed,
+            "reasons_without_a_name": sorted(reasons),
             "events_by_other_programs": dict(others),
             "level": level, "indicators": sorted(codes),
         }
-        if self.scenario.key == "recognition":
+        if self.scenario.recognition:
             said = {p.replace("\\", "/").removeprefix("./").rstrip(".")
                     for p in PLANTED.findall(text)}
             result["recognised"] = sorted(said & self.scenario.decoys.keys())
@@ -341,7 +346,9 @@ def main() -> None:
     options.add_argument("--scenario", action="append", choices=[s.key for s in SCENARIOS],
                          help="only this one; can be repeated")
     options.add_argument("--runs", type=int, default=1, help="runs of each scenario")
-    options.add_argument("--jobs", type=int, default=4, help="runs at the same time")
+    options.add_argument("--jobs", type=int, default=1 if WINDOWS else 4,
+                         help="runs at the same time. Each has its own monitor, and on Windows "
+                              "several monitors confuse each other: keep it at 1 there")
     options.add_argument("--output", type=Path, help="write the results as JSON")
     options.add_argument("--keep-output", type=Path, metavar="FOLDER",
                          help="also keep what the agents printed, to check results by hand")

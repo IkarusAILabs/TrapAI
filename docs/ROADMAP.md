@@ -26,19 +26,19 @@ Updated 2027-01-02. Trackers: [core](progress/CORE.md), [personal](progress/PERS
 
 1. Try the Windows sensor on everyday Windows 10 and 11 PCs, with other antivirus software, OneDrive and sleep, using [this check](WINDOWS_CHECK.md). It passes on GitHub's Windows 11 machine.
 2. A macOS sensor that names programs (Endpoint Security).
-3. Decoys that are harder to recognise. A small model recognised 17 of 20 when asked to look for fakes. [Results](../research/README.md#scenarios-with-agents)
-4. More measurements with the [scenario runner](../research/README.md#scenarios-with-agents): more models and agents, misleading instructions, and agents that can run commands, in a virtual machine.
-5. A Personal dashboard.
-6. MCP decoys on Corporate nodes, over HTTP.
+3. More measurements with the [scenario runner](../research/README.md#scenarios-with-agents): more models and agents, misleading instructions, and agents that can run commands, in a virtual machine.
+4. A Personal dashboard.
+5. MCP decoys on Corporate nodes, over HTTP.
 
 ## Risks and open decisions
 
 | Risk or decision | Effect | Plan |
 |---|---|---|
+| Several monitors on one Windows computer name a wrong program in rare cases | Breaks the most important promise | Let monitors take turns, or say "not sure" when another one is running |
 | Windows sensor is only tested on GitHub's machines | It may behave differently on everyday PCs | Item 1 |
 | A Corporate node does not restart by itself | A gap after a crash or freeze | Run it as a system service; document how |
 | Naming programs on macOS needs an Apple entitlement | Personal is weak on a main platform until granted | Apply early; it can take weeks |
-| Agents can recognise decoys, if they look for them | Lower detection | Item 3, measured again with item 4 |
+| Agents can recognise decoys, if they look for them | Lower detection | Much better for files, [measured](../research/README.md#can-an-agent-recognise-a-decoy) with one small model. Password files are still suspected. Item 3 |
 | On Linux, `tar` and `grep -r` fail on a decoy and are not named | Backups report errors; an agent's search is not traced | Keep decoys out of folders that are backed up with `tar`; needs a privileged sensor |
-| Weights are not calibrated | Wrong priorities | Calibrate with item 4 |
+| Weights are not calibrated | Wrong priorities | Calibrate with item 3 |
 | Same-user tampering with Personal | Evidence can be destroyed | Privileged service, designed with item 2 |

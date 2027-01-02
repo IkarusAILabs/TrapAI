@@ -12,7 +12,7 @@ from pathlib import Path
 
 from trapai_core.correlation import Assessment
 from trapai_core.decoys import DecoyError
-from trapai_core.decoys.content import DEFAULT_NAMES, FILE_TYPES
+from trapai_core.decoys.content import FILE_TYPES, file_name
 from trapai_core.decoys.mcp import McpDecoy
 from trapai_core.models import DecoyType, Event
 from trapai_core.security import InsecureStorageError
@@ -94,7 +94,7 @@ def cmd_decoy(args: argparse.Namespace, home: Home) -> int:
                 return 2
             path = Path(args.path).expanduser()
             if path.is_dir():
-                path = path / DEFAULT_NAMES[kind]
+                path = path / file_name(kind)
             api = next((d.location for d in manager.active()
                         if d.decoy_type is DecoyType.API_ENDPOINT), "")
             decoy = manager.deploy_file(kind, path, args.label or "", api_url=api)

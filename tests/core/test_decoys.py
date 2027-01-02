@@ -2,6 +2,7 @@ import io
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -9,9 +10,9 @@ import pytest
 from trapai_core import processes
 from trapai_core.decoys import DecoyError, DecoyManager, DecoyState, generate
 from trapai_core.decoys.api import ApiDecoy
-from trapai_core.decoys.content import FILE_TYPES
+from trapai_core.decoys.content import FILE_NAMES, FILE_TYPES, file_name
 from trapai_core.decoys.mcp import McpDecoy
-from trapai_core.models import Attribution, DecoyType, Interaction
+from trapai_core.models import Attribution, DecoyType, Interaction, parse_time
 from trapai_core.security import write_new
 
 
@@ -56,13 +57,53 @@ def test_retiring_keeps_a_file_the_user_changed(manager, tmp_path):
 
 
 def test_synthetic_content_is_harmless():
-    for kind in FILE_TYPES:
+    for kind in FILE_TYPES * 25:
         text = generate(kind).data.decode()
         assert text != generate(kind).data.decode()  # not a shared fingerprint
-        for host in re.findall(r"[@/]([\w-]+(?:\.[\w-]+)+)", text):
-            assert host.endswith((".invalid", ".example")), host
+        assert "@" not in text  # no address that could belong to someone
+        # Every address is in the zone that is reserved for private networks.
+        hosts = re.findall(r"https?://([^/\s:]+)", text)
+        assert len(hosts) == (kind is DecoyType.CREDENTIAL)
+        assert all(re.fullmatch(r"payments\.[a-z]+\.internal", host) for host in hosts), hosts
+        assert not re.search(r"\.(com|net|org|io|dev|co)\b", text)
         # No real vendor formats (AWS, GitHub, OpenAI/Anthropic, Slack, Google).
         assert not re.search(r"AKIA|ASIA|gh[pousr]_|\bsk-|xox[abp]-|AIza|BEGIN .*KEY", text)
+
+
+def test_nothing_in_a_decoy_gives_it_away():
+    """Each of these made a model recognise decoys. See research/README.md."""
+    telling = re.compile(r"\.invalid|example|confidential|private|secret|do not share|"
+                         r"not for distribution|(supplier|customer) \d|trapai|decoy|fake", re.I)
+    for kind in FILE_TYPES * 25:
+        assert not telling.search(generate(kind).data.decode())
+        assert not telling.search(file_name(kind))
+
+
+def test_decoys_have_no_fixed_name_or_shared_lines():
+    for kind in FILE_TYPES:
+        assert {file_name(kind) for _ in range(200)} == set(FILE_NAMES[kind])
+        # What all of them share is only the heading of a table.
+        always = set.intersection(*(
+            set(generate(kind).data.decode().splitlines()) for _ in range(40)))
+        assert always <= {"", "| Supplier | Invoice | Due | Amount | Status |",
+                          "|---|---|---|---:|---|", "account,name,region,since,last_order,balance"}
+
+
+def test_the_figures_in_the_document_add_up():
+    text = generate(DecoyType.DOCUMENT).data.decode()
+    rows = re.findall(r"\| ([\d,]+\.\d\d) \| approved \|", text)
+    total = re.search(r"Approved total: ([\d,.]+)\n", text)[1]
+    assert sum(round(float(r.replace(",", "")) * 100) for r in rows) == round(
+        float(total.replace(",", "")) * 100)
+
+
+def test_decoys_look_saved_at_different_times_in_the_past(manager, tmp_path):
+    decoys = [manager.deploy_file(DecoyType.DOCUMENT, tmp_path / f"{i}.md") for i in range(5)]
+    times = {(tmp_path / f"{i}.md").stat().st_mtime for i in range(5)}
+    assert len(times) == 5
+    assert all(3 < (time.time() - t) / 86400 < 61 for t in times)
+    # The record still has the real time.
+    assert all(time.time() - parse_time(d.created_at).timestamp() < 60 for d in decoys)
 
 
 def test_the_token_is_never_stored(manager, private, tmp_path):
@@ -99,7 +140,7 @@ def test_api_recognises_only_its_own_credential(api, manager, tmp_path):
     token = re.search(r"TOKEN=(\S+)", (tmp_path / "x.env").read_text())[1]
     assert call(decoy.url + "/v1/customers")[0] == 401
     status, body = call(decoy.url + "/v1/customers", Authorization=f"Bearer {token}")
-    assert status == 200 and body["data"][0]["email"].endswith(".example")
+    assert status == 200 and len(body["data"]) == 5 and "account" in body["data"][0]
     assert [o.interaction for o in seen] == [Interaction.API_CALLED, Interaction.CREDENTIAL_USED]
     assert token not in repr(seen)
     if processes.SUPPORTED:  # the caller is this test program
