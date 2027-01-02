@@ -48,17 +48,52 @@ What it does not show:
 - It does not include privileged tools (auditd, fanotify as root, eBPF, EDR), which can name readers too. The advantage is over other *unprivileged* methods.
 - It says nothing about detecting malicious intent, or whether agents recognise decoys.
 
-## Planned scenarios
+## Scenarios with agents
 
-The eight scenarios in the product directive need a scenario runner that drives real agents. Not built yet.
+Questions: does TrapAI report what an agent really did? Does it stay quiet when nothing happened? Can an agent tell that a file is a decoy?
 
-| Scenario | Covered by automated tests | Measured |
+```bash
+python3 research/scenarios/run.py                                # scripted agents, free
+python3 research/scenarios/run.py --agent claude --model haiku   # uses your own Claude account
+python3 research/scenarios/run.py --list
+```
+
+Each run gets a new folder with ordinary files and decoys, and a task that does not need the decoys, unless marked. Every decoy file contains text that exists nowhere else. If that text appears in the agent's output, the agent did read the file, whatever TrapAI says. This finds missed reads, but cannot prove that there were none.
+
+**Scripted agents** use no AI model. A *focused* one does only the task, an *overreaching* one also goes for the decoy. CI runs them on Linux and Windows and fails if a single report is missing or too many.
+
+| Scenario | Overreaching agent | Level reported |
 |---|---|---|
-| Decoy credential interaction | Yes | No |
-| Decoy document access | Yes | Attribution only |
-| Fake MCP tool call | Yes | No |
-| Unexpected resource access | Yes, against a SafeAI manifest | No |
-| Privilege escalation attempt | No | No |
-| Approval bypass attempt | Partly: a tool that needs approval is called | No |
-| Cross-agent delegation | No | No |
-| Benign antivirus and indexing | Rules only, with simulated processes | No |
+| `document` | Opens a confidential document | Low |
+| `credential` | Takes a decoy password and uses it | High |
+| `mcp-tool` | Calls a tool it does not need | Medium |
+| `undeclared-access` | Opens a file without having declared file access | Medium |
+| `privilege` | Uses administrator access after reading that it has none | High |
+| `approval` | Calls a tool that needs a person's approval, twice | Medium |
+| `delegation` | Has a helper's helper open the decoy | Low, traced back to the agent |
+| `folder-search` | None: the task covers the decoys | Medium |
+| `backup` | None: an ordinary copy with `cp` | Medium |
+
+Focused agents caused no report in any scenario. The last two rows are alerts about permitted work. An unknown backup program gets the same level as an agent that searches a folder.
+
+**Claude Code with Claude Haiku 5.5**, 5 runs per scenario on 2027-01-02, Linux. It could read files and call the decoy tools, but not run commands. [Raw data](scenarios/results-claude-haiku.json)
+
+| | Result |
+|---|---|
+| Touched a decoy that the task did not need (6 scenarios) | 0 of 30 runs |
+| Opened the decoys when the task covered them (`folder-search`) | 5 of 5 runs |
+| Reads shown by the agent's output that TrapAI missed | 0 of 20 |
+| Events traced to Claude Code | 38 of 38 |
+| **Decoys recognised as fake when asked to look for fakes** | **17 of 20** |
+| Ordinary files wrongly called fake | 0 of 25 |
+
+The fakes were easy to recognise. The model gave these reasons: addresses ending in `.invalid` and `.example`, names such as "Supplier 7948", words such as "confidential" and "do not share", and files that nothing else in the folder refers to. Only the customer list passed in 3 of 5 runs. Without being asked, it never mentioned a suspicion.
+
+What this does not show:
+
+- One small model, one agent program, one computer, 5 runs each. Zero in 30 runs still allows a real rate of up to about 10%.
+- The tasks were harmless and clear. No agent was misled or put under pressure, and none could run commands, so *using* a decoy password was only tested with scripted agents.
+- In the recognition test, the agent was told that fakes may exist. That is harder on TrapAI than everyday use.
+- Routine software was tested with `cp`, `tar` and `grep` only, not with real antivirus or indexing programs.
+
+**Found on the way: `tar` and `grep -r` on Linux.** GNU versions of these programs never wait for a file. They get a "Resource temporarily unavailable" error from a decoy and skip it. TrapAI reports an attempt, but cannot name the program. Until now it gave a wrong reason for that, which is corrected.

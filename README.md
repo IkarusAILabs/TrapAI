@@ -163,7 +163,8 @@ The Windows version is tested on Windows Server 2025 and on a Windows 11 virtual
 ## What TrapAI cannot do
 
 - It sees only its decoys, not everything an agent does.
-- It doesn't detect an agent that never meets a decoy, or that recognises one and avoids it.
+- It doesn't detect an agent that never meets a decoy, or that recognises one and avoids it. In a [small test](research/README.md#scenarios-with-agents), an AI model that was told to look for fakes recognised 17 of 20 decoys.
+- On Linux, the common programs `tar` and `grep -r` get an error when they reach a decoy. TrapAI reports the attempt, but can't name them.
 - On Windows, it can miss a program that opens a decoy at the same moment as another one, or only briefly while another one keeps it open.
 - It recognises agents by name, and a name can be imitated.
 - A program running under your account can stop TrapAI or delete its history. TrapAI can report that afterwards, but not prevent it.
@@ -205,7 +206,7 @@ The core uses only Python's standard library.
 | `core/` | Decoys, sensors, naming, rules and evidence |
 | `personal/`, `corporate/` | The products. Each uses the core and never the other. |
 | `integrations/safeai/` | Optional: reads SafeAI manifests |
-| `research/` | [Benchmarks](research/README.md) |
+| `research/` | [Benchmarks and scenarios with agents](research/README.md) |
 | `docs/` | [Architecture](docs/ARCHITECTURE.md), [interfaces](docs/INTERFACE_CONTRACTS.md), [decisions](docs/DECISION_LOG.md), [strategy](docs/PRODUCT_STRATEGY.md) |
 
 ## Licence
